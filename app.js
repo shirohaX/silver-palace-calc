@@ -399,10 +399,12 @@
     if (h.includes('-') || h === 'hero') { const n = $(h); if (n) n.scrollIntoView(); } else if (h) scrollTo(0, 0);
   }
   addEventListener('hashchange', route);
+  const day = d => d.replace(/^(\d+)-0?(\d+)-0?(\d+)$/, '$1年$2月$3日');
+  $('upd').firstElementChild.textContent = `最終更新 ${day(SPX.log[0][0])}`;
   const hot = window.claude && window.claude.hot;
   if (hot && hot.snapshot) hot.snapshot(() => st);
   const start = d => { load(d && d.b ? d : null); render(1); dispatchEvent(new Event('sp-start')); };
   if (hot && hot.ready) hot.ready(start); else start(hot && hot.data);
-  window.SPA = { route, rec, locked, fmt, COL, vText, target, trial, rank, mix, enchLabel, enchIds: ENCHD, get last() { return last; }, get sel() { return st.sel; }, get combo() { return { ...st.combo }; } };
+  window.SPA = { route, day, rec, locked, fmt, COL, vText, target, trial, rank, mix, enchLabel, enchIds: ENCHD, get last() { return last; }, get sel() { return st.sel; }, get combo() { return { ...st.combo }; } };
   route();
 })();

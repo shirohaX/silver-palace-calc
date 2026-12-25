@@ -112,5 +112,13 @@
     ['sb', '輝朝星', [fx('a', 'team', '星屑12での彗星衝突時', { allDmg: .03 }, { d: 50 })]], ['as', '金川砂', [fx('a', 'team', '雷撃の発動時', { allDmg: .03 }, { d: 50 })]], ['rh', '薔薇輝', [fx('a', 'team', '炎爆の発動時', { allDmg: .03 }, { d: 50 })]],
   ];
 
-  root.SPX = { soon: SOON, char: CHAR, fix: FIX, mot: MOT, suit: SUIT, rev: REV, cat: CAT };
+  /* ---- 3. 更新履歴 ----
+     公開版の利用者に見せる記録。新しい日付を上に足す。[日付（日本時間）, [変わったこと, …]]
+     使う人に関わる変化だけを、画面の言葉で書く（文書やテストだけの変更は書かない）。計算結果が変わるときは、どのキャラ・技・装備の値が変わるかを書く。
+     「出典と注意」の一覧と、計算機のいちばん下の「最終更新」に出る。 */
+  const LOG = [
+    ['2026-12-25', ['サイトを公開しました。ゲームのデータはVer.1.0.0.25です。', '更新履歴の欄を追加しました。']],
+  ];
+
+  root.SPX = { log: LOG, soon: SOON, char: CHAR, fix: FIX, mot: MOT, suit: SUIT, rev: REV, cat: CAT };
 })(typeof window === 'undefined' ? globalThis : window);
