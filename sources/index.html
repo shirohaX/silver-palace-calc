@@ -15,7 +15,7 @@
 <meta property="og:image" content="https://shirohax.github.io/silver-palace-calc/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="google-site-verification" content="K-E6t3YSIacplfA4v2UAHxrE7vgJc6RpXeiGeOiy5tU">
-<script>window.SPP={"page":"sources","base":"../","lib":["../data.js?v=3a741ab5","../update.js?v=f1aadac6","../engine.js?v=5eb3bf98","../rec.js?v=7cda83d0","../app.js?v=9c49eef2","../docs.js?v=3047d12e","../chat.js?v=7d367b4b"]}</script>
+<script>window.SPP={"page":"sources","base":"../","lib":["../data.js?v=3a741ab5","../update.js?v=33c597f5","../engine.js?v=5eb3bf98","../rec.js?v=7cda83d0","../app.js?v=9c49eef2","../docs.js?v=6a7389d8","../chat.js?v=b48b5cbf"]}</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,700&family=Shippori+Mincho+B1:wght@800&family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap">
 <style>
 :root{color-scheme:light dark;--el:#5b2a86;--bg:light-dark(#d8dbe2,#0b0e1a);--sheet:light-dark(#eef0f3,#151a2c);--ink:light-dark(#14161f,#e9ebf3);--sub:light-dark(#4b5061,#a9b0c6);--line:light-dark(#b4b9c6,#38405e);--soft:light-dark(#dfe2e9,#1e2540);--field:light-dark(#fafbfc,#0f1323);--acc:light-dark(#1d2c8f,#aab6ff);--plate:#0c0f1d;--gold:#ecd9a0;--draft:light-dark(#6d7590,#6f7cb0)}
@@ -179,7 +179,7 @@ code{background:var(--sheet);padding:2px 6px;border-radius:3px;font:15px/1.7 ui-
 @media(min-width:1000px){.how{gap:0;border-top:1px solid var(--line)}.how>li{display:grid;grid-template-columns:270px minmax(0,1fr) 200px;gap:0 28px;align-items:center;padding:16px 0 16px 46px;border-bottom:1px solid var(--line)}.how>li::before{top:50%;margin-top:-16px}.how h3{margin:0}.how p{max-width:none}.how .btn{margin:0;justify-self:start}}
 .read{margin:14px 0 0;max-width:760px}.read div{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.read dt{font-weight:700}.read dd{margin:0}
 .qa{border-bottom:1px solid var(--line)}.qa summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;min-height:48px;padding:9px 2px;font-weight:700;line-height:1.5;cursor:pointer;list-style:none}.qa summary::after{content:"＋";color:var(--acc)}.qa[open] summary::after{content:"−"}.qa>div{padding:0 2px 16px}
-.log{margin:14px 0 0;max-width:760px}.log>div{display:grid;gap:2px 20px;padding:12px 0;border-top:1px solid var(--line)}.log>div:last-child{border-bottom:1px solid var(--line)}.log dt{font-weight:700;font-variant-numeric:tabular-nums}.log dd{margin:0}.log ul{margin:0;padding-left:1.25em}@media(min-width:600px){.log>div{grid-template-columns:10em minmax(0,1fr)}}
+.log{margin:14px 0 0;max-width:760px}.log>div{display:grid;gap:2px 20px;padding:12px 0;border-top:1px solid var(--line)}.log>div:last-child{border-bottom:1px solid var(--line)}.log dt{font-weight:700;font-variant-numeric:tabular-nums}.log dd{margin:0}.log ul{margin:0;padding-left:1.25em}.log+.qa{max-width:760px}.qa .log{margin:0}.qa .log>div:last-child{border-bottom:0}@media(min-width:600px){.log>div{grid-template-columns:10em minmax(0,1fr)}}
 .cols{columns:2 340px;column-gap:36px}.cols .item{break-inside:avoid}
 </style>
 <section id="sources" class="doc on">
@@ -195,7 +195,12 @@ code{background:var(--sheet);padding:2px 6px;border-radius:3px;font:15px/1.7 ui-
 <div class="item"><b><a href="https://github.com/AmicBeam/silver_palace_lab">AmicBeam / silver_palace_lab（中国・GitHub）</a></b><p>計算順序、技倍率、共振の倍率と共振耐性の計算、装備・啓示・モーティヴの数値と発動条件、敵データ。有志の「白银之城数据机制导论」v3.1を実装したもの。ライセンスの記載がないため、コードと画像は使わず、数値だけを参照しています。</p></div><div class="item"><b><a href="https://game8.jp/silverpalace">ゲームエイト 白銀の城攻略Wiki（日本）</a></b><p>キャラごとのおすすめ装備・啓示・モーティヴと、追記の優先候補。初期装備はこのサイトの内容だけを根拠にしています。モーティヴなどの日本語名の照合にも使用。</p></div><div class="item"><b><a href="https://hakugincalc.com/keisanshiki/">白銀の城 ダメージ計算機（日本）</a></b><p>計算順序の照合。ステータスを直接入力する方式の既存の計算機で、最適編成の探索もできます。</p></div><div class="item"><b><a href="https://www.silverpalacemeta.com/guides/combat-mechanics">Silver Palace Meta（英語圏）</a></b><p>参考。ブレイク中+20%の記述と、共振の倍率・共振耐性の照合。</p></div><div class="item"><b><a href="https://sp.csxylic.com/characters/">白银之城 キャラクターデータ（中国）</a></b><p>元データにない5つの技の倍率と、フギンの技倍率の照合。サイトは直接開けず、調査記録の数値を使用。</p></div><div class="item"><b><a href="https://www.youtube.com/watch?v=X_3rvuVGslE">YouTube「ブレイクの仕組みを徹底解説」（日本）</a></b><p>探偵（男）の致命攻撃の実測値。動画は直接見ておらず、調査記録の数値を使用。</p></div><div class="item"><b><a href="https://tooltip.gg/ja/silver-palace/">Tooltip.GG 日本語版</a></b><p>探偵の倍率とステータスの照合。日本語の表記の根拠には使っていません。</p></div><div class="item"><b><a href="https://www.bilibili.com/video/BV1WyCQzjEpa/">bilibili「公测全角色拉表数据＆首发计算公式」（中国）</a></b><p>正式版で被ダメージ上昇効果の仕様が変わったという報告。</p></div><div class="item"><b><a href="https://www.gamekee.com/silver/9z1q8r.html">GameKee 白银之城wiki（中国）</a></b><p>追記の最大値、装備サブステータスの照合。</p></div><div class="item"><b><a href="https://kamigame.jp/silverpalace/page/454028567890684661.html">神ゲー攻略（日本）</a></b><p>用語と技名、啓示の日本語名と効果、技倍率の照合。一部の技のヒット数。</p></div><div class="item"><b><a href="https://kamigame.jp/silverpalace/page/452591626217350101.html">神ゲー攻略「ブレイクのやり方とメリット」（日本）</a></b><p>防御損耗がたまる仕組み。</p></div><div class="item"><b><a href="https://gamerch.com/silverpalace/">Gamerch 白銀の城攻略Wiki（日本）</a></b><p>用語と技名の照合。</p></div><div class="item"><b><a href="https://silverpalace.elementagames.com/zh-tw/newsDetail?id=219">公式サイト（繁体字）</a></b><p>共振効果の公式説明。</p></div><div class="item"><b><a href="https://silverpalace.elementagames.com/ja-jp/newsDetail?id=221">公式サイト「探偵の戦闘マニュアル」（日本語）</a></b><p>ブレイク値と被ダメージ上昇効果の仕組み、共振効果の日本語名。</p></div><div class="item"><b><a href="https://gmtreks.com/silver-palace/page/01M9YQ5W1GTQYGHB0A90B9S66C">GameTrek（英語圏）</a></b><p>公式の計算式が未公開であることの確認。</p></div><div class="item"><b><a href="https://www.youtube.com/watch?v=AtLHX3oE25U">YouTube「ダメージ計算の仕組みを徹底解説」（日本）</a></b><p>被ダメージ増加とダメージブーストの比較という論点。動画の中身は未視聴で、概要欄だけを参照。</p></div>
 </div></div>
 <div class="band" id="sources-log"><div class="wrap"><h2>更新履歴</h2>
-<dl class="log"><div><dt><time datetime="2026-12-25">2026年12月25日</time></dt><dd><ul><li>サイトを公開しました。ゲームのデータはVer.1.0.0.25です。</li><li>更新履歴の欄を追加しました。</li></ul></dd></div></dl></div></div>
+<dl class="log"><div><dt><time datetime="2026-12-25">2026年12月25日</time></dt><dd><ul><li>サイトを公開しました。ゲームのデータはVer.1.0.0.25です。</li><li>更新履歴の欄を追加しました。</li><li>お問い合わせ先（X）を追加しました。</li></ul></dd></div></dl></div></div>
+<div class="band" id="sources-contact"><div class="wrap"><h2>お問い合わせ</h2>
+<p>Xのアカウント <a href="https://x.com/silverpalaceX" target="_blank" rel="noopener">@silverpalaceX</a> で受け付けています。DM、返信、@silverpalaceX を付けた投稿のどれでも送れます。</p>
+<p>ダメージがゲームと合わないときは、先に<a href="../help/#help-gap">合わないときの確かめ方</a>を試してください。それでも合わなければ、次のことを書いてもらえると原因を調べられます。</p>
+<ul><li>キャラと技の名前</li><li>ゲームで出た数値と、会心かどうか</li><li>計算機に出た数値</li><li>付けている装備、啓示、モーティヴと、戦った敵</li></ul>
+<p class="note">返信と投稿は誰でも見られるので、公開したくない内容はDMで送ってください。DMでも、個人情報やゲームのIDは書かないでください。このサイトのための非公式アカウントなので、ゲーム自体の不具合や課金についてはお答えできません。</p></div></div>
 <div class="band"><div class="wrap"><h2>このサイトの扱い</h2>
 <p>『白銀の城』の二次創作で、非公式ファン作品です。開発・運営元のElementaが制作、監修、承認したものではありません。ゲームの権利はElementaに帰属します。</p>
 <ul><li><a href="https://silverpalace.elementagames.com/ja-jp/newsDetail?id=68">公式の配信・二次創作ガイドライン</a></li><li>見出しの街と机の絵、属性のメダルは、このサイト用に3Dで作ったオリジナルです。見出しのロゴもこのサイト用に作ったもので、公式のロゴではありません。</li></ul>
@@ -211,7 +216,7 @@ code{background:var(--sheet);padding:2px 6px;border-radius:3px;font:15px/1.7 ui-
 <div class="sheet"><h2>何を変えると伸びるか</h2><p class="note" id="cmpn"></p><div class="row" id="cmpt" style="margin:10px 0"></div><div class="bars" id="cmp"></div></div>
 <div class="sheet"><h2>最終ステータス</h2><div id="stats"></div></div>
 </div>
-<p id="upd" class="note"><span></span><a href="#sources-log">更新履歴を見る</a></p>
+<p id="upd" class="note"><span></span><a href="#sources-log">更新履歴</a><a href="#sources-contact">お問い合わせ</a></p>
 </div></section><section id="help" class="doc"></section><section id="rules" class="doc"></section><section id="data" class="doc"></section><div id="dock"><div><span id="dk"></span><b id="dv"></b></div><a href="#hero">結果を見る</a></div></template>
 </main>
 <style>

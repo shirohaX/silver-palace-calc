@@ -156,6 +156,8 @@ ${qa([
 ${['英雄', '無法者', '救世者', '守護者', '証人', '亡者'].map(cl => `<h3>${cl}</h3><div class="cols">${SP.mot.filter(m => m.cl === cl).sort((x, y) => y.r - x.r).map(m => `<div class="item"><b>★${m.r} ${m.n}</b><p>攻撃力 ${Math.floor(m.b[1] * 1.25)} / ${E.statText(m.sub[0], m.sub[1][0])}</p><p>${fx(motFx(m))}</p></div>`).join('')}</div>`).join('')}</div></div>
 <div class="band" id="data-cat"><div class="wrap"><h2>触媒（直接ダメージに関わるもの）</h2><div class="cols">${E.CAT.map(c => `<div class="item"><b>${c[1]}</b><p>${fx(c[2])}</p></div>`).join('')}</div></div></div>`;
 
+  /* 更新履歴。新しい NEW 回分だけを出し、それより前は折りたたむ */
+  const NEW = 3, log = a => `<dl class="log">${a.map(([d, l]) => `<div><dt><time datetime="${d}">${window.SPA.day(d)}</time></dt><dd><ul>${l.map(x => `<li>${x}</li>`).join('')}</ul></dd></div>`).join('')}</dl>`;
   (SPP.page === 'sources' ? {} : $('sources')).innerHTML = `
 <div class="band"><div class="wrap"><h2>どこまで信用できるか</h2>
 <p>公式は計算式を公開していません。このサイトの式と数値は、有志の検証と、クライアントのデータを解析した公開データに基づきます。</p>
@@ -169,7 +171,12 @@ ${['英雄', '無法者', '救世者', '守護者', '証人', '亡者'].map(cl =
 ${[['d', 'AmicBeam / silver_palace_lab（中国・GitHub）', '計算順序、技倍率、共振の倍率と共振耐性の計算、装備・啓示・モーティヴの数値と発動条件、敵データ。有志の「白银之城数据机制导论」v3.1を実装したもの。ライセンスの記載がないため、コードと画像は使わず、数値だけを参照しています。'], ['g8t', 'ゲームエイト 白銀の城攻略Wiki（日本）', 'キャラごとのおすすめ装備・啓示・モーティヴと、追記の優先候補。初期装備はこのサイトの内容だけを根拠にしています。モーティヴなどの日本語名の照合にも使用。'], ['h', '白銀の城 ダメージ計算機（日本）', '計算順序の照合。ステータスを直接入力する方式の既存の計算機で、最適編成の探索もできます。'], ['m', 'Silver Palace Meta（英語圏）', '参考。ブレイク中+20%の記述と、共振の倍率・共振耐性の照合。'], ['x', '白银之城 キャラクターデータ（中国）', '元データにない5つの技の倍率と、フギンの技倍率の照合。サイトは直接開けず、調査記録の数値を使用。'], ['yb', 'YouTube「ブレイクの仕組みを徹底解説」（日本）', '探偵（男）の致命攻撃の実測値。動画は直接見ておらず、調査記録の数値を使用。'], ['t', 'Tooltip.GG 日本語版', '探偵の倍率とステータスの照合。日本語の表記の根拠には使っていません。'], ['b1', 'bilibili「公测全角色拉表数据＆首发计算公式」（中国）', '正式版で被ダメージ上昇効果の仕様が変わったという報告。'], ['g', 'GameKee 白银之城wiki（中国）', '追記の最大値、装備サブステータスの照合。'], ['k', '神ゲー攻略（日本）', '用語と技名、啓示の日本語名と効果、技倍率の照合。一部の技のヒット数。'], ['kb', '神ゲー攻略「ブレイクのやり方とメリット」（日本）', '防御損耗がたまる仕組み。'], ['gc', 'Gamerch 白銀の城攻略Wiki（日本）', '用語と技名の照合。'], ['o', '公式サイト（繁体字）', '共振効果の公式説明。'], ['oj', '公式サイト「探偵の戦闘マニュアル」（日本語）', 'ブレイク値と被ダメージ上昇効果の仕組み、共振効果の日本語名。'], ['gm', 'GameTrek（英語圏）', '公式の計算式が未公開であることの確認。'], ['y', 'YouTube「ダメージ計算の仕組みを徹底解説」（日本）', '被ダメージ増加とダメージブーストの比較という論点。動画の中身は未視聴で、概要欄だけを参照。']].map(([k, t, d]) => `<div class="item"><b>${a(k, t)}</b><p>${d}</p></div>`).join('')}
 </div></div>
 <div class="band" id="sources-log"><div class="wrap"><h2>更新履歴</h2>
-<dl class="log">${SPX.log.map(([d, l]) => `<div><dt><time datetime="${d}">${window.SPA.day(d)}</time></dt><dd><ul>${l.map(x => `<li>${x}</li>`).join('')}</ul></dd></div>`).join('')}</dl></div></div>
+${log(SPX.log.slice(0, NEW))}${SPX.log.length > NEW ? `<details class="qa"><summary>過去の更新を見る（${SPX.log.length - NEW}回分）</summary>${log(SPX.log.slice(NEW))}</details>` : ''}</div></div>
+<div class="band" id="sources-contact"><div class="wrap"><h2>お問い合わせ</h2>
+<p>Xのアカウント <a href="https://x.com/silverpalaceX" target="_blank" rel="noopener">@silverpalaceX</a> で受け付けています。DM、返信、@silverpalaceX を付けた投稿のどれでも送れます。</p>
+<p>ダメージがゲームと合わないときは、先に<a href="#help-gap">合わないときの確かめ方</a>を試してください。それでも合わなければ、次のことを書いてもらえると原因を調べられます。</p>
+<ul><li>キャラと技の名前</li><li>ゲームで出た数値と、会心かどうか</li><li>計算機に出た数値</li><li>付けている装備、啓示、モーティヴと、戦った敵</li></ul>
+<p class="note">返信と投稿は誰でも見られるので、公開したくない内容はDMで送ってください。DMでも、個人情報やゲームのIDは書かないでください。このサイトのための非公式アカウントなので、ゲーム自体の不具合や課金についてはお答えできません。</p></div></div>
 <div class="band"><div class="wrap"><h2>このサイトの扱い</h2>
 <p>『白銀の城』の二次創作で、非公式ファン作品です。開発・運営元のElementaが制作、監修、承認したものではありません。ゲームの権利はElementaに帰属します。</p>
 <ul><li><a href="https://silverpalace.elementagames.com/ja-jp/newsDetail?id=68">公式の配信・二次創作ガイドライン</a></li><li>見出しの街と机の絵、属性のメダルは、このサイト用に3Dで作ったオリジナルです。見出しのロゴもこのサイト用に作ったもので、公式のロゴではありません。</li></ul>
