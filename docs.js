@@ -13,7 +13,7 @@
      go＝計算機や質問の場所を開くボタン（動きは chat.js の go）。Q＝つまずきやすい点：[見出し, 説明, 開く場所] */
   const go = (k, t) => `<button class="btn" type="button" data-go="${k}">${t}</button>`;
   const qa = l => l.map(([q, t, g]) => `<details class="qa"><summary>${q}</summary><div><p>${t}</p>${g ? go(...g) : ''}</div></details>`).join('');
-  $('help').innerHTML = `
+  (SPP.page === 'help' ? {} : $('help')).innerHTML = `
 <div class="band" id="help-start"><div class="wrap">
 <h2>ゲームの設定を写すと、技ごとのダメージが出る</h2>
 <p>キャラを選ぶと、おすすめ装備を付けた状態で計算が始まります。自分のゲームと違うところだけを直してください。変えるたびに計算し直し、設定は自動で保存します。</p>
@@ -77,7 +77,7 @@ ${qa([
 <button class="btn" type="button" data-ask="1">質問を開く</button>
 </div></div>`;
 
-  $('rules').innerHTML = `
+  (SPP.page === 'rules' ? {} : $('rules')).innerHTML = `
 <div class="band"><div class="wrap">
 <h2>ダメージは「足し算の枠」と「掛け算の枠」で決まる</h2>
 <p>1ヒットのダメージは下の順に掛け算されます。数値は計算機でいま表示中の技です。同じ枠の効果は足し算なので積むほど1つあたりの価値が下がり、別枠の効果は下がりません。</p>
@@ -143,7 +143,7 @@ ${qa([
   const T = window.SPA.target, fx = l => l.map(f => `${window.SPA.vText(f)}${f.m > 1 ? `（最大${f.m}）` : ''}<small>｜${f.c}${f.d ? `｜${f.d}秒` : ''}｜${T[f.s]}</small>`).join('<br>');
   const blank = { char: '1001', con: 0, passive: 0, gear: [{}, {}, {}, {}], rev: { add: [] }, cats: [], allies: [], fx: {}, mot: {} };
   const motFx = m => E.effects({ ...blank, mot: { id: m.id, ref: 1 } }).concat().filter(f => f.from.includes('モーティヴ'));
-  $('data').innerHTML = `
+  (SPP.page === 'data' ? {} : $('data')).innerHTML = `
 <div class="band"><div class="wrap"><h2>データ一覧</h2><p>ダメージに関わる効果だけを、条件と対象つきで整理しています。Ver.1.0.0.25時点。</p></div></div>
 <nav class="wrap toc" aria-label="データの目次"><a href="#data-ench">追記</a><a href="#data-suit">装備セット</a><a href="#data-rev">啓示</a><a href="#data-mot">モーティヴ</a><a href="#data-cat">触媒</a></nav>
 <div class="band" id="data-ench"><div class="wrap"><h2>啓示の追記 ${Object.keys(SP.ench).length}種</h2><p>啓示1つにつき最大4つ、同じ種類は1つまで。会心率は1枠で最大+40.8%と、装備のアクセサリー（+12〜24%）より大きい値です。</p>
@@ -156,7 +156,7 @@ ${qa([
 ${['英雄', '無法者', '救世者', '守護者', '証人', '亡者'].map(cl => `<h3>${cl}</h3><div class="cols">${SP.mot.filter(m => m.cl === cl).sort((x, y) => y.r - x.r).map(m => `<div class="item"><b>★${m.r} ${m.n}</b><p>攻撃力 ${Math.floor(m.b[1] * 1.25)} / ${E.statText(m.sub[0], m.sub[1][0])}</p><p>${fx(motFx(m))}</p></div>`).join('')}</div>`).join('')}</div></div>
 <div class="band" id="data-cat"><div class="wrap"><h2>触媒（直接ダメージに関わるもの）</h2><div class="cols">${E.CAT.map(c => `<div class="item"><b>${c[1]}</b><p>${fx(c[2])}</p></div>`).join('')}</div></div></div>`;
 
-  $('sources').innerHTML = `
+  (SPP.page === 'sources' ? {} : $('sources')).innerHTML = `
 <div class="band"><div class="wrap"><h2>どこまで信用できるか</h2>
 <p>公式は計算式を公開していません。このサイトの式と数値は、有志の検証と、クライアントのデータを解析した公開データに基づきます。</p>
 <div class="two"><div><h3>確かめたこと</h3><ul><li>検証資料と公開実装に載っている検算例17件（直接ダメージ、致命攻撃、共振、防御係数）と、計算結果が一致。</li><li>探偵の基礎ステータスと一部の技倍率が、別の日本語データベースの表示と一致。</li><li>追記の最大値17種が、中国の攻略Wikiの表と一致。</li><li>Lv.1の技倍率が、神ゲー攻略のキャラ別の表と一致。フギンは表がないため、中国の解析サイトの値と一致することを確認。</li><li>実機で、アーガスの「ほろ酔い」と「泥酔」が両方とも効くことを確認。クラティの通常攻撃1段目が、なしで53、ほろ酔いで56、泥酔で58、両方で61。足し算か掛け算かはこの数値では区別できないため、ほかの同種の効果に合わせて足し算にしています。</li><li>実機で、探偵の長押しスキルが1ヒットであることを確認。</li><li>実機で、追記の「4種のスキルレベル」と個別のスキルレベルが合計されることを確認。</li><li>実機で、クラティの霜盾重攻撃に「通常攻撃ダメージ」の強化が乗ることを確認。</li><li>探偵（男）の致命攻撃の${a('yb', '実測')}5件と、計算結果の差が1以内。敵の防御力は推定した値です。</li></ul></div>

@@ -107,15 +107,15 @@
 
   function motList(cl) { return [['', 'なし'], ...SP.mot.filter(m => m.cl === cl).map(m => [m.id, `★${m.r} ${m.n}`])]; }
 
-  const medal = el => `<img class="md" src="m-${el}.webp" alt="" width="46" height="46">`;
+  const medal = el => `<img class="md" src="${SPP.base}m-${el}.webp" alt="" width="46" height="46">`;
   /* ---- キャラ選択 ---- 上段＝いまの編成、一覧（dialog）＝選び直し。pk＝選んでいる枠（'main' か味方の 0〜2） */
-  const face = id => `<img src="f-${id}.webp" alt="" width="256" height="320" loading="lazy">`;
+  const face = id => `<img src="${SPP.base}f-${id}.webp" alt="" width="256" height="320" loading="lazy">`;
   const ROLE = [['', 'すべて'], ['火力', '火力'], ['制圧', '制圧'], ['支援', '支援'], ['回復', '回復']];
   const seat = id => id === st.cur ? 'main' : (i => i < 0 ? null : i)(st.allies.findIndex(a => a.char === id));
   let pk = 'main', fEl = '', fRole = '';
   function renderPick() {
     const m = E.CM.get(st.cur);
-    put($('team'), `<button class="lead" data-pk="main" aria-haspopup="dialog" style="--c:${COL[m.el]}"><img src="b-${m.id}.webp" alt="" width="600" height="720"><span class="who"><small>計算するキャラ</small><b>${esc(m.n)}</b><span class="tag">${medal(m.el)}${E.EL[m.el]}・★${m.r}・${m.role}</span></span><span class="chg">変更</span></button><div class="mates">` +
+    put($('team'), `<button class="lead" data-pk="main" aria-haspopup="dialog" style="--c:${COL[m.el]}"><img src="${SPP.base}b-${m.id}.webp" alt="" width="600" height="720"><span class="who"><small>計算するキャラ</small><b>${esc(m.n)}</b><span class="tag">${medal(m.el)}${E.EL[m.el]}・★${m.r}・${m.role}</span></span><span class="chg">変更</span></button><div class="mates">` +
       st.allies.map((a, i) => { const c = a.char && E.CM.get(a.char); return `<button data-pk="${i}" aria-haspopup="dialog"${c ? ` style="--c:${COL[c.el]}"` : ' class="none"'}>${c ? face(c.id) : '<i>＋</i>'}<span><small>味方 ${i + 1}</small><b>${c ? esc(E.shortName(c)) : '選ぶ'}</b></span></button>`; }).join('') + '</div>');
     const now = pk === 'main' ? st.cur : st.allies[pk].char, list = SP.chars.filter(c => (!fEl || c.el === fEl) && c.role.includes(fRole));
     put($('pkh'), `<h2 id="pkt">${pk === 'main' ? '計算するキャラ' : `味方 ${pk + 1}`}を選ぶ</h2>${pk !== 'main' && now ? '<button class="btn" data-pick="">外す</button>' : ''}<button class="btn" data-pkx="1">閉じる</button>`);
@@ -199,7 +199,7 @@
     const el = R.c.el, x = R.moves.find(y => y.m.id === st.sel), v = metric(R), name = st.sel === '@combo' ? 'コンボ合計' : st.sel === '@res' ? `共振「${R.res.n}」` : x.m.n;
     const z = st.sel === '@combo' ? { non: R.moves.reduce((a, y) => a + (st.combo[y.m.id] || 0) * y.non, 0), crit: R.moves.reduce((a, y) => a + (st.combo[y.m.id] || 0) * y.crit, 0) } : st.sel === '@res' ? R.res : x;
     const pin = st.pin && st.pin.char === st.cur && st.pin.sel === st.sel ? st.pin.v : 0;
-    $('hero').style.setProperty('--pt', `url(b-${st.cur}.webp)`);
+    $('hero').style.setProperty('--pt', `url(${SPP.base}b-${st.cur}.webp)`);
     $('hero').innerHTML = `<h2>${esc(E.shortName(R.c))}｜${esc(name)}</h2><div class="big">${fmt(v)}</div><div>期待値（会心の出方をならした平均）${pin ? `<br><b>記録した値 ${fmt(pin)} から ${v >= pin ? '+' : '−'}${Math.abs((v / pin - 1) * 100).toFixed(1)}%</b>` : ''}</div>${st.sel === '@combo' ? `<ul class="cl">${brief(cs.map(y => [`${y.m.n} ×${cn(y)}`, y.exp * cn(y)])).map(([n, d]) => `<li><span>${esc(n)}</span><b>${fmt(d)}</b></li>`).join('')}</ul>` : ''}<dl><dt>非会心</dt><dt>会心${st.sel === '@res' ? '（最大）' : ''}</dt><dt>攻撃力</dt><dd>${fmt(z.non)}</dd><dd>${fmt(z.crit)}</dd><dd>${fmt(Math.floor(R.S.atk))}</dd></dl><button data-pin="1">${pin ? '記録し直す' : 'この値を記録して比較'}</button>${pin ? ' <button data-pin="0">比較をやめる</button>' : ''}`;
     const dock = $('dock'); dock.classList.toggle('cb', !!cs.length); document.body.classList.toggle('has-cb', !!cs.length);
     put(dock, cs.length ? `<div class="cbs" id="cbs"${sheet ? '' : ' hidden'}><ul>${cs.map(y => `<li><span>${esc(y.m.n)}<small>1回 ${fmt(y.exp)}</small></span><b>${fmt(y.exp * cn(y))}</b><span class="cnt"><button data-del="${y.m.id}" aria-label="${esc(y.m.n)}を1回減らす">−</button><b>${cn(y)}回</b><button data-add="${y.m.id}" aria-label="${esc(y.m.n)}を1回増やす">＋</button></span></li>`).join('')}</ul>
@@ -392,6 +392,7 @@
   $('dock').addEventListener('click', e => { if (e.target.closest('[data-close]')) { sheet = false; render(0); } else click(e); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheet) { sheet = false; render(0); } });
   function route() {
+    return; /* 公開版ではページが別々のファイルなので、切り替えない */
     const h = location.hash.slice(1), v = ['calc', 'help', 'rules', 'data', 'sources'].find(x => h === x || h.startsWith(x + '-')) || (h === 'hero' ? 'calc' : 'calc');
     ['calc', 'help', 'rules', 'data', 'sources'].forEach(x => $(x).classList.toggle('on', x === v));
     document.querySelectorAll('nav a').forEach(a => a.getAttribute('href') === '#' + v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));

@@ -1,0 +1,37 @@
+/* 一般公開版だけで使う（tools/publish.py が書き出す）。ページごとにURLを分けるため、表示中のページにない部分を必要になってから用意する。
+   SPP.page＝表示中のページ、SPP.base＝サイトの先頭までの相対パス、SPP.lib＝あとから読むスクリプト */
+(function () {
+  'use strict';
+  const P = window.SPP, KEY = 'sp-go', $ = id => document.getElementById(id);
+  let state = 0, queue = []; /* 0＝まだ、1＝読み込み中、2＝使える */
+  function boot(f) {
+    if (f) queue.push(f);
+    if (state === 2) { queue.splice(0).forEach(x => x()); return; }
+    if (state) return; state = 1;
+    const t = $('rest'); t.replaceWith(t.content);
+    P.lib.forEach((src, i) => {
+      const s = document.createElement('script'); s.src = src; s.async = false; /* 書いた順に動かす */
+      if (i === P.lib.length - 1) s.onload = () => { state = 2; boot(); };
+      document.body.append(s);
+    });
+  }
+  /* chat.js の go() から：別のページにある場所なら移動して true を返す。移った先で場所を開き、質問の小窓も開き直す */
+  P.go = (k, page, chat) => {
+    if (page === P.page) return false;
+    if (page === 'calc' || chat) try { sessionStorage.setItem(KEY, JSON.stringify({ k, chat })); } catch (e) { /* 保存不可なら、ページだけ開く */ }
+    location.href = (P.base || './') + (page === 'calc' ? '' : page + '/' + (k === page ? '' : '#' + k)); return true;
+  };
+  function resume() {
+    let g; try { g = JSON.parse(sessionStorage.getItem(KEY)); sessionStorage.removeItem(KEY); } catch (e) { /* なし */ }
+    if (g && g.k) boot(() => { if (g.chat) window.SPQ.open(); window.SPQ.go(g.k); });
+  }
+  /* 「質問」と、「使い方」のボタン。読み終わる前に押されたら、読み終えてから押し直す */
+  document.addEventListener('click', e => {
+    const b = state < 2 && e.target.closest && e.target.closest('#ask,#help button'); if (!b) return;
+    e.preventDefault(); e.stopPropagation(); boot(() => b.click());
+  }, true);
+  ['pointerdown', 'keydown'].forEach(t => addEventListener(t, () => boot(), { once: true, passive: true }));
+  addEventListener('pageshow', e => { if (e.persisted) { if (P.page === 'rules') location.reload(); else resume(); } }); /* 「戻る」で古い計算例を見せない */
+  resume();
+  if (P.page === 'rules') { let s; try { s = localStorage.getItem('sp-calc-v1'); } catch (e) { /* なし */ } if (s) boot(); } /* 計算例を、保存した設定の値にする */
+})();

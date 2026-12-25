@@ -597,12 +597,13 @@
   function go(k) {
     const calcPage = !/^(help|rules|data|sources)/.test(k), h = '#' + (calcPage ? 'calc' : k);
     if (!wide.matches) close();
+    if (SPP.go(k, calcPage ? 'calc' : k.split('-')[0], box.open)) return;
     const at = () => {
       const d = calcPage && secOf(k), n = d || $(k); if (!n) return; if (d) d.open = true;
       const t = calcPage && !d ? n.closest('.sheet') || n : n; t.scrollIntoView(); if (d) d.querySelector('summary').focus({ preventScroll: true });
       if (calcPage) { t.classList.remove('lit'); void t.offsetWidth; t.classList.add('lit'); }
     };
-    if (calcPage ? $('calc').classList.contains('on') : location.hash === h) at(); else { addEventListener('hashchange', at, { once: true }); location.hash = h; }
+    at();
   }
   ask.addEventListener('click', open); $('chx').addEventListener('click', close);
   box.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.isComposing && box.open && !box.matches(':modal')) close(); });
@@ -614,5 +615,5 @@
   inp.addEventListener('input', () => { size(); keep(); });
   inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229 && matchMedia('(pointer:fine)').matches) { e.preventDefault(); send(inp.value); } }); /* 変換の確定では送らない */
   draw();
-  window.SPQ = { kind: () => !last ? '' : last.w.vs ? 'vs' : last.w.kinds.length === 1 ? last.w.kinds[0] : 'all', reply, route, run, chain, search, solve, place, TOPICS, START, NAMES, plain, norm }; /* テスト用 */
+  window.SPQ = { go, open, kind: () => !last ? '' : last.w.vs ? 'vs' : last.w.kinds.length === 1 ? last.w.kinds[0] : 'all', reply, route, run, chain, search, solve, place, TOPICS, START, NAMES, plain, norm }; /* テスト用 */
 })();
