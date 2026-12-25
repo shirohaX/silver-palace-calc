@@ -76,6 +76,8 @@
     rad: { n: '崩壊', h: Array(5).fill(.936315), t: '93.63%×5' }, pur: { n: '浄化', h: [1.560525, 1.560525], t: '156.05%×2' },
     cor: { n: '分解', h: [.62421, .62421, .62421, 4.36947], t: '62.42%×3＋436.95%' },
   };
+  /* 共振をコンボに入れるときの注意。計算機の技の一覧と「仕様」が同じ文を使う */
+  const RESNOTE = ['共振が何回起きるかは計算していません。実戦で起きた回数を数えて、＋で入れてください。技を足しても、共振効率を上げても、回数は自動では増えません。', '1回分の値は、計算中のキャラが1人でゲージを溜めた場合のものです。味方と一緒に溜めると、溜めた全員の能力が貢献量の割合で平均されるため、実戦の値とずれます。', '「会心」の合計は、共振会心で最大の倍率が出た場合の上限です。毎回は出ないので、設定を比べるときは期待値を見てください。'];
   function resonance(el, s, e, iceExtra) {
     const hs = el === 'ice' && iceExtra ? Array(5 + iceExtra).fill(.46816) : RES[el].h;
     const m2 = Math.max(0, rate((s.allDmg || 0) + (s['el_' + el] || 0) + (s.taken || 0))), m3 = Math.max(0, rate((s.deep || 0) + (s['deep_' + el] || 0)));
@@ -254,5 +256,5 @@
     const moves = B.c.mv.filter(m => m.id !== 'lightning' || cs).map(m => ({ m, ...moveDamage(b, B, m, e) }));
     return { ...B, e, moves, res: resonance(B.c.el, B.S, e, b.char === '1008' && b.passive ? 2 : 0) };
   }
-  root.SPE = { EL, TY, LV, STAT, FLAT, statName, statText, num, t4, hit, defRatio, ampOutcomes, resonance, RES, effects, stackOf, build, calc, enemyOf, moveDamage, breakdown, skillLv, suitOf, gearStat, levelKeys, CM, MM, SM, RM, CAT, KM, shortName, RESV, SUIT, REV };
+  root.SPE = { EL, TY, LV, STAT, FLAT, statName, statText, num, t4, hit, defRatio, ampOutcomes, resonance, RES, RESNOTE, effects, stackOf, build, calc, enemyOf, moveDamage, breakdown, skillLv, suitOf, gearStat, levelKeys, CM, MM, SM, RM, CAT, KM, shortName, RESV, SUIT, REV };
 })(typeof window === 'undefined' ? globalThis : window);

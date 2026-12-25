@@ -184,7 +184,10 @@
   }
 
   /* ---- 結果 ---- */
-  const metric = R => st.sel === '@combo' ? R.moves.reduce((a, x) => a + (st.combo[x.m.id] || 0) * x.exp, 0) : st.sel === '@res' ? R.res.exp : (R.moves.find(x => x.m.id === st.sel) || R.moves[0]).exp;
+  /* コンボに入っている技（1回分の値）。共振（'@res'）も、手で入れた回数だけ足す */
+  const inCombo = R => [{ ...R.res, m: { id: '@res', n: `共振「${R.res.n}」` } }, ...R.moves].filter(y => st.combo[y.m.id] > 0);
+  const comboSum = (R, k) => inCombo(R).reduce((a, y) => a + y[k] * st.combo[y.m.id], 0);
+  const metric = R => st.sel === '@combo' ? comboSum(R, 'exp') : st.sel === '@res' ? R.res.exp : (R.moves.find(x => x.m.id === st.sel) || R.moves[0]).exp;
   const defSel = R => { const g = /共振/.test(R.c.role) ? '@res' : null; if (g) return g; const t = /スキル/.test(R.c.role) ? 'skill' : 'ult'; return R.moves.filter(x => x.m.t === t).sort((a, b) => b.exp - a.exp)[0].m.id; };
   /* 結果欄のコンボ内訳。何種入れても高さが変わらないよう、大きい順に3種と残りの合計だけにする（全部は画面下の「内訳・増減」） */
   const brief = l => { l = l.slice().sort((a, b) => b[1] - a[1]); return l.length < 5 ? l : [...l.slice(0, 3), [`ほか${l.length - 3}種（下の「内訳・増減」に表示）`, l.slice(3).reduce((a, x) => a + x[1], 0)]]; };
@@ -194,24 +197,25 @@
     if (st.sel !== '@res' && !(st.sel === '@combo' && Object.values(st.combo).some(Boolean)) && !R.moves.some(x => x.m.id === st.sel)) st.sel = defSel(R);
     document.documentElement.style.setProperty('--el', COL[R.c.el]);
     if (panel) { renderPick(); renderInputs(R); }
-    const cs = R.moves.filter(y => st.combo[y.m.id] > 0), cn = y => st.combo[y.m.id], total = cs.reduce((a, y) => a + y.exp * cn(y), 0);
+    const cs = inCombo(R), cn = y => st.combo[y.m.id], total = comboSum(R, 'exp'), rc = st.combo['@res'] > 0; /* rc＝コンボに共振が入っているか */
     if (!cs.length) sheet = false;
     const el = R.c.el, x = R.moves.find(y => y.m.id === st.sel), v = metric(R), name = st.sel === '@combo' ? 'コンボ合計' : st.sel === '@res' ? `共振「${R.res.n}」` : x.m.n;
-    const z = st.sel === '@combo' ? { non: R.moves.reduce((a, y) => a + (st.combo[y.m.id] || 0) * y.non, 0), crit: R.moves.reduce((a, y) => a + (st.combo[y.m.id] || 0) * y.crit, 0) } : st.sel === '@res' ? R.res : x;
+    const z = st.sel === '@combo' ? { non: comboSum(R, 'non'), crit: comboSum(R, 'crit') } : st.sel === '@res' ? R.res : x;
     const pin = st.pin && st.pin.char === st.cur && st.pin.sel === st.sel ? st.pin.v : 0;
     $('hero').style.setProperty('--pt', `url(${SPP.base}b-${st.cur}.webp)`);
-    $('hero').innerHTML = `<h2>${esc(E.shortName(R.c))}｜${esc(name)}</h2><div class="big">${fmt(v)}</div><div>期待値（会心の出方をならした平均）${pin ? `<br><b>記録した値 ${fmt(pin)} から ${v >= pin ? '+' : '−'}${Math.abs((v / pin - 1) * 100).toFixed(1)}%</b>` : ''}</div>${st.sel === '@combo' ? `<ul class="cl">${brief(cs.map(y => [`${y.m.n} ×${cn(y)}`, y.exp * cn(y)])).map(([n, d]) => `<li><span>${esc(n)}</span><b>${fmt(d)}</b></li>`).join('')}</ul>` : ''}<dl><dt>非会心</dt><dt>会心${st.sel === '@res' ? '（最大）' : ''}</dt><dt>攻撃力</dt><dd>${fmt(z.non)}</dd><dd>${fmt(z.crit)}</dd><dd>${fmt(Math.floor(R.S.atk))}</dd></dl><button data-pin="1">${pin ? '記録し直す' : 'この値を記録して比較'}</button>${pin ? ' <button data-pin="0">比較をやめる</button>' : ''}`;
+    $('hero').innerHTML = `<h2>${esc(E.shortName(R.c))}｜${esc(name)}</h2><div class="big">${fmt(v)}</div><div>期待値（会心の出方をならした平均）${pin ? `<br><b>記録した値 ${fmt(pin)} から ${v >= pin ? '+' : '−'}${Math.abs((v / pin - 1) * 100).toFixed(1)}%</b>` : ''}</div>${st.sel === '@combo' ? `<ul class="cl">${brief(cs.map(y => [`${y.m.n} ×${cn(y)}`, y.exp * cn(y)])).map(([n, d]) => `<li><span>${esc(n)}</span><b>${fmt(d)}</b></li>`).join('')}</ul>${rc ? '<p class="rn">共振は手入力の回数ぶん。1人で溜めた場合の値で、味方と溜めるとずれます。</p>' : ''}` : ''}<dl><dt>非会心</dt><dt>会心${st.sel === '@res' ? '（最大）' : st.sel === '@combo' && rc ? '（共振は最大）' : ''}</dt><dt>攻撃力</dt><dd>${fmt(z.non)}</dd><dd>${fmt(z.crit)}</dd><dd>${fmt(Math.floor(R.S.atk))}</dd></dl><button data-pin="1">${pin ? '記録し直す' : 'この値を記録して比較'}</button>${pin ? ' <button data-pin="0">比較をやめる</button>' : ''}`;
     const dock = $('dock'); dock.classList.toggle('cb', !!cs.length); document.body.classList.toggle('has-cb', !!cs.length);
     put(dock, cs.length ? `<div class="cbs" id="cbs"${sheet ? '' : ' hidden'}><ul>${cs.map(y => `<li><span>${esc(y.m.n)}<small>1回 ${fmt(y.exp)}</small></span><b>${fmt(y.exp * cn(y))}</b><span class="cnt"><button data-del="${y.m.id}" aria-label="${esc(y.m.n)}を1回減らす">−</button><b>${cn(y)}回</b><button data-add="${y.m.id}" aria-label="${esc(y.m.n)}を1回増やす">＋</button></span></li>`).join('')}</ul>
       <div class="acts"><button data-sel="${st.sel === '@combo' ? '' : '@combo'}">${st.sel === '@combo' ? '技ごとに戻す' : '結果欄も合計に'}</button><a href="#hero" data-close="1">結果を見る</a><button data-clear="1">空にする</button></div></div>
       <button class="cbb" data-sheet="1" aria-expanded="${sheet}" aria-controls="cbs"><span class="tot">コンボ合計（${cs.reduce((a, y) => a + cn(y), 0)}回）<b>${fmt(total)}</b></span><span class="tg">${sheet ? '閉じる' : '内訳・増減'}</span><span class="ls">${cs.map(y => `<i>${esc(y.m.n)} ×${cn(y)}</i>`).join('')}</span></button>` :
       `<div><span id="dk">${esc(name)}</span><b id="dv">${fmt(v)}</b></div><a href="#hero">結果を見る</a>`);
+    const cnt = (id, n, k) => `<td class="ct"><span class="${k ? 'on' : ''}"><button data-del="${id}" aria-label="${esc(n)}をコンボから1回減らす"${k ? '' : ' disabled'}>−</button><b>${k || 0}</b><button class="plus" data-add="${id}" aria-label="${esc(n)}をコンボに1回追加">＋</button></span></td>`;
     let gr = ''; const rows = [];
     for (const y of R.moves) {
       if (y.m.t !== gr) { gr = y.m.t; rows.push(`<tr><th class="gr" colspan="3">${E.TY[gr]} Lv.${y.lv}</th><th class="gr num"></th></tr>`); }
-      rows.push(`<tr data-m="${y.m.id}" class="${st.sel === y.m.id ? 'sel' : ''}"><td><button class="mb">${esc(y.m.n)}</button><small>${(y.scale * 100).toFixed(2)}%${y.hits > 1 ? `・${y.hits}ヒット` : ''}</small></td><td class="num">${fmt(y.non)}<br><b>${fmt(y.crit)}</b></td><td class="num"><b>${fmt(y.exp)}</b></td><td class="ct"><span class="${cn(y) ? 'on' : ''}"><button data-del="${y.m.id}" aria-label="${esc(y.m.n)}をコンボから1回減らす"${cn(y) ? '' : ' disabled'}>−</button><b>${cn(y) || 0}</b><button class="plus" data-add="${y.m.id}" aria-label="${esc(y.m.n)}をコンボに1回追加">＋</button></span></td></tr>`);
+      rows.push(`<tr data-m="${y.m.id}" class="${st.sel === y.m.id ? 'sel' : ''}"><td><button class="mb">${esc(y.m.n)}</button><small>${(y.scale * 100).toFixed(2)}%${y.hits > 1 ? `・${y.hits}ヒット` : ''}</small></td><td class="num">${fmt(y.non)}<br><b>${fmt(y.crit)}</b></td><td class="num"><b>${fmt(y.exp)}</b></td>${cnt(y.m.id, y.m.n, cn(y))}</tr>`);
     }
-    $('moves').innerHTML = `<table><thead><tr><th>技と倍率</th><th class="num">非会心<br>会心</th><th class="num">期待値</th><th></th></tr></thead><tbody><tr data-m="@res" class="${st.sel === '@res' ? 'sel' : ''}"><td><button class="mb">共振「${R.res.n}」1回分</button><small>${E.RES[el].t}${R.res.hits > 5 ? `（${R.res.hits}回）` : ''}</small></td><td class="num">${fmt(R.res.non)}<br><b>${fmt(R.res.crit)}</b></td><td class="num"><b>${fmt(R.res.exp)}</b></td><td></td></tr>${rows.join('')}</tbody></table><p class="note">致命攻撃は常にブレイク中として計算します。</p>`;
+    $('moves').innerHTML = `${rc ? `<div class="note rl"><b>共振をコンボに入れるときの注意</b><ul>${E.RESNOTE.map(t => `<li>${t}</li>`).join('')}</ul></div>` : ''}<table><thead><tr><th>技と倍率</th><th class="num">非会心<br>会心</th><th class="num">期待値</th><th></th></tr></thead><tbody><tr data-m="@res" class="${st.sel === '@res' ? 'sel' : ''}"><td><button class="mb">共振「${R.res.n}」1回分</button><small>${E.RES[el].t}${R.res.hits > 5 ? `（${R.res.hits}回）` : ''}</small></td><td class="num">${fmt(R.res.non)}<br><b>${fmt(R.res.crit)}</b></td><td class="num"><b>${fmt(R.res.exp)}</b></td>${cnt('@res', `共振「${R.res.n}」`, st.combo['@res'])}</tr>${rows.join('')}</tbody></table><p class="note">致命攻撃は常にブレイク中として計算します。</p>`;
     steps(R, x); stats(R); compare();
     save();
   }

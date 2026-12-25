@@ -15,7 +15,7 @@
 <meta property="og:image" content="https://shirohax.github.io/silver-palace-calc/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="google-site-verification" content="K-E6t3YSIacplfA4v2UAHxrE7vgJc6RpXeiGeOiy5tU">
-<script>window.SPP={"page":"data","base":"../","lib":["../data.js?v=3a741ab5","../update.js?v=33c597f5","../engine.js?v=5eb3bf98","../rec.js?v=7cda83d0","../app.js?v=9c49eef2","../docs.js?v=6a7389d8","../chat.js?v=b48b5cbf"]}</script>
+<script>window.SPP={"page":"data","base":"../","lib":["../data.js?v=3a741ab5","../update.js?v=b76840e3","../engine.js?v=e4ea6aa4","../rec.js?v=7cda83d0","../app.js?v=cd473cb7","../docs.js?v=e3474d45","../chat.js?v=493df772"]}</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,700&family=Shippori+Mincho+B1:wght@800&family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap">
 <style>
 :root{color-scheme:light dark;--el:#5b2a86;--bg:light-dark(#d8dbe2,#0b0e1a);--sheet:light-dark(#eef0f3,#151a2c);--ink:light-dark(#14161f,#e9ebf3);--sub:light-dark(#4b5061,#a9b0c6);--line:light-dark(#b4b9c6,#38405e);--soft:light-dark(#dfe2e9,#1e2540);--field:light-dark(#fafbfc,#0f1323);--acc:light-dark(#1d2c8f,#aab6ff);--plate:#0c0f1d;--gold:#ecd9a0;--draft:light-dark(#6d7590,#6f7cb0)}
@@ -115,7 +115,7 @@ details.sec>summary b::before{content:"";display:inline-block;width:11px;height:
 label.f{display:grid;gap:3px;font-size:13px;color:var(--sub)}label.f>*{font-size:16px;color:var(--ink)}
 .slot{background:var(--soft);padding:12px;border:1px solid var(--line);display:grid;gap:10px}
 .slot>h3{font-size:17px}.slot>h3 small{font:14px "Zen Kaku Gothic New",sans-serif;color:var(--sub);margin-left:8px}
-.note{font-size:14px;color:var(--sub);margin:0}
+.note{font-size:14px;color:var(--sub);margin:0}.rl{border-left:3px solid var(--acc);padding-left:12px;margin:12px 0}.rl b{color:var(--ink)}.rl ul{margin:4px 0 0;padding-left:1.2em}.rl li+li{margin-top:4px}
 .fx{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
 .fx small{display:block;color:var(--sub);font-size:13px;line-height:1.45}.fx.off b{color:var(--sub);font-weight:400;text-decoration:line-through}
 .fx b{font-size:15px}.fx select{width:78px}
@@ -146,7 +146,7 @@ section.on#calc~#dock{display:grid}
 .sheet{background:url(../paper.webp),var(--sheet);border:1px solid var(--line);box-shadow:inset 0 0 0 4px var(--sheet),inset 0 0 0 5px var(--line);padding:22px}
 #inp.sheet{padding-block:12px 20px;align-self:start}#inp details.sec:first-of-type{border-top:0}
 @media(max-width:899px){.sheet{margin-inline:-16px;padding-inline:16px;border-inline:0;box-shadow:inset 0 4px 0 var(--sheet),inset 0 5px 0 var(--line),inset 0 -4px 0 var(--sheet),inset 0 -5px 0 var(--line)}}
-#hero .cl{list-style:none;margin:8px 0 0;padding:0;font-size:14px;line-height:1.5}#hero .cl li{display:flex;justify-content:space-between;gap:12px;padding:2px 0;border-top:1px solid #ffffff40}#hero .cl span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hero .rn{margin:6px 0 0;font-size:14px;line-height:1.5}#hero .cl{list-style:none;margin:8px 0 0;padding:0;font-size:14px;line-height:1.5}#hero .cl li{display:flex;justify-content:space-between;gap:12px;padding:2px 0;border-top:1px solid #ffffff40}#hero .cl span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #dock.cb{grid-template-columns:minmax(0,1fr);gap:0;padding:0 0 env(safe-area-inset-bottom,0px)}
 #dock button{-webkit-tap-highlight-color:transparent;color:#fff;background:none;border:0;font:inherit;cursor:pointer;touch-action:manipulation}
 #dock .cbb{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;align-items:center;text-align:left;padding:9px 16px 11px;width:100%}
@@ -200,7 +200,7 @@ code{background:var(--sheet);padding:2px 6px;border-radius:3px;font:15px/1.7 ui-
 <div id="inp" class="sheet"></div>
 <div id="out">
 <div id="hero" aria-live="polite"></div>
-<div class="sheet"><h2>技ごとのダメージ</h2><p class="note">技名を押すと上の表示と内訳が切り替わります。右端の＋と−でコンボに入れる回数を決めます。入れると、上の表示もコンボの合計に変わります。</p><div id="moves"></div></div>
+<div class="sheet"><h2>技ごとのダメージ</h2><p class="note">技名を押すと上の表示と内訳が切り替わります。右端の＋と−でコンボに入れる回数を決めます。入れると、上の表示もコンボの合計に変わります。共振は自動では入らないので、実戦で起きた回数を入れます。</p><div id="moves"></div></div>
 <div class="sheet"><h2>計算の内訳</h2><div id="steps"></div></div>
 <div class="sheet"><h2>何を変えると伸びるか</h2><p class="note" id="cmpn"></p><div class="row" id="cmpt" style="margin:10px 0"></div><div class="bars" id="cmp"></div></div>
 <div class="sheet"><h2>最終ステータス</h2><div id="stats"></div></div>
