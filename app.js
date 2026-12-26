@@ -53,7 +53,7 @@
     });
     s.v = 4;
   }
-  const blank = () => ({ v: 5, cur: '1001', b: {}, enemy: { key: 'te', stun: false, loss: 100, st: 0, ...ENEMY[0][2], res: { ...ENEMY[0][2].res } }, allies: [{}, {}, {}], sel: '', combo: {}, pin: null, cmp: 'ench', filt: '' });
+  const blank = () => ({ v: 5, cur: '1001', b: {}, enemy: { key: 'te', stun: false, loss: 100, st: 0, gauge: 2000, gv: 0, ...ENEMY[0][2], res: { ...ENEMY[0][2].res } }, allies: [{}, {}, {}], sel: '', combo: {}, pin: null, cmp: 'ench', filt: '' });
   let st = blank(), undo = null, tool = '', sheet = false; /* sheet＝画面下のコンボ内訳を開いているか。  undo＝直前のリセット前の状態、tool＝リセット欄の表示（''・ask・done） */
   /* 全キャラの装備・啓示・追記・モーティヴと、味方の装備だけを初期値へ。レベルや心象深度、触媒は残す */
   function regear() {
@@ -174,8 +174,8 @@
         return `<div class="slot"><h3>味方 ${i + 1}</h3><button class="mate${ac ? '' : ' none'}" data-pk="${i}" aria-haspopup="dialog">${ac ? face(ac.id) : '<i>＋</i>'}<span><b>${ac ? esc(E.shortName(ac)) : 'キャラクターを選ぶ'}</b>${ac ? `<small>${E.EL[ac.el]}・${ac.role}</small>` : ''}</span>${ac ? '<u>変更</u>' : ''}</button>${ac ? `<div class="g">${sel('心象深度', `al.${i}.con`, ROM.map((t, j) => [j, t]), a.con)}${sel('装備セット', `al.${i}.suit`, suitList, a.suit)}${sel('モーティヴ', `al.${i}.mot`, motList(ac.cl), a.mot)}${am ? sel('共感', `al.${i}.ref`, range(1, am.p.length), a.ref) : ''}${sel('啓示', `al.${i}.rev`, revList, a.rev)}${[0, 1, 2].map(j => sel(`触媒 ${j + 1}`, `al.${i}.cats.${j}`, mateCats, a.cats[j])).join('')}</div>` : ''}</div>`;
       }).join('') + '<p class="note">キャラクターを選ぶと、ゲームエイトのおすすめ装備が入ります。味方からは、チーム全体・敵に効く効果だけを取り込みます。触媒も、その効果を持つものだけを載せています。同じ装備セット、啓示、触媒の全体効果は重複しません。装着者側の条件（チャージ効率など）は満たしている前提です。</p>') +
       sec('fx', '発動中の効果', `${on} / ${cnt.length} 件`, `<div class="row"><button class="btn" data-allfx="1">すべて発動</button><button class="btn" data-allfx="0">すべて解除</button></div>${lack.length ? `<p class="note"><b>効果が未登録のため、計算に含まれていません：${esc([...new Set(lack)].join('、'))}</b></p>` : ''}<div>${own.map(fxRow).join('') || '<p class="note">条件付きの効果はありません。</p>'}</div>${al.length ? `<h3 style="font-size:17px">味方から</h3><div>${al.map(fxRow).join('')}</div>` : ''}<p class="note">初期状態は全効果が最大の「理想条件」です。実戦に合わせて外してください。</p>`) +
-      sec('e', '敵', `Lv.${st.enemy.lv}・防御${st.enemy.def}${st.enemy.stun ? '・ブレイク中' : ''}`, `${sel('プリセット', 'en.key', ENEMY.map(x => [x[0], x[1]]), st.enemy.key)}<div class="g">${inp('防御力', 'en.def', st.enemy.def)}${inp('共振耐性（%）', 'en.abn', st.enemy.abn)}${inp(`${E.EL[c.el]}耐性（%）`, 'en.res.' + c.el, st.enemy.res[c.el] ?? 10)}</div>${chk('全員の攻撃力+20%（仮想実験の環境効果）', 'en.env', st.enemy.env)}${chk('ブレイク中（制圧ダメージの上乗せなし）', 'en.stun', st.enemy.stun)}<div class="g">${sel('防御損耗（致命攻撃に乗算）', 'en.loss', range(0, 10, i => `${100 + i * 5}%`).map(([i, t]) => [100 + i * 5, t]), st.enemy.loss)}${sel('ブレイク中の被ダメージ増', 'en.st', [[0, '0%（検証資料v3.1）'], [20, '20%（英語圏サイト）']], st.enemy.st)}</div><p class="note">ブレイク中の+20%は情報源で食い違います。詳しくは「出典と注意」へ。</p>`) +
-      sec('x', '手動補正', Object.values(b.man).filter(Boolean).length ? '入力あり' : 'なし', `<div class="g">${['atkPct', 'flatAtk', 'critRate', 'critDmg', 'ampRate', 'ampMult', 'allDmg', 'el_' + c.el, 'deep', 'taken', 'defIgnore', 'pen_' + c.el, 'finalDmgPct', 'stunDmgBonus'].map(k => inp(E.statName(k) + (k === 'flatAtk' ? '（実数）' : '（%）'), 'man.' + k, b.man[k])).join('')}</div>`) +
+      sec('e', '敵', `Lv.${st.enemy.lv}・防御${st.enemy.def}${st.enemy.stun ? '・ブレイク中' : ''}`, `${sel('プリセット', 'en.key', ENEMY.map(x => [x[0], x[1]]), st.enemy.key)}<div class="g">${inp('防御力', 'en.def', st.enemy.def)}${inp('共振耐性（%）', 'en.abn', st.enemy.abn)}${inp(`${E.EL[c.el]}耐性（%）`, 'en.res.' + c.el, st.enemy.res[c.el] ?? 10)}</div><div class="g">${sel('共振ゲージの大きさ', 'en.gauge', [[2000, 'ボス 2,000'], [1500, '精鋭 1,500'], [1000, '通常の敵 1,000'], [0, '自分で入力']], st.enemy.gauge ?? 2000)}${st.enemy.gauge === 0 ? inp('ゲージの大きさ', 'en.gv', st.enemy.gv || 2000, 1) : ''}</div>${chk('全員の攻撃力+20%（仮想実験の環境効果）', 'en.env', st.enemy.env)}${chk('ブレイク中（制圧ダメージの上乗せなし）', 'en.stun', st.enemy.stun)}<div class="g">${sel('防御損耗（致命攻撃に乗算）', 'en.loss', range(0, 10, i => `${100 + i * 5}%`).map(([i, t]) => [100 + i * 5, t]), st.enemy.loss)}${sel('ブレイク中の被ダメージ増', 'en.st', [[0, '0%（検証資料v3.1）'], [20, '20%（英語圏サイト）']], st.enemy.st)}</div><p class="note">共振ゲージの大きさは、コンボの共振の回数に使います。プリセットを替えても変わらないので、別に選んでください。</p><p class="note">ブレイク中の+20%は情報源で食い違います。詳しくは「出典と注意」へ。</p>`) +
+      sec('x', '手動補正', Object.values(b.man).filter(Boolean).length ? '入力あり' : 'なし', `<div class="g">${['atkPct', 'flatAtk', 'critRate', 'critDmg', 'ampRate', 'ampMult', 'allDmg', 'el_' + c.el, 'deep', 'taken', 'defIgnore', 'pen_' + c.el, 'finalDmgPct', 'stunDmgBonus', 'resonanceEfficiency'].map(k => inp(E.statName(k) + (k === 'flatAtk' ? '（実数）' : '（%）'), 'man.' + k, b.man[k])).join('')}</div>`) +
       `<div class="row" style="margin:14px 0"><button class="btn" data-reset="1">このキャラをおすすめ構成に戻す</button></div>` +
       sec('z', 'まとめてリセット', '全キャラ・保存データ', (tool === 'ask' ? `<p style="margin:0"><b>保存データをすべて消しますか？</b> 全キャラの設定、味方、敵の設定が初期値に戻ります。</p><div class="row"><button class="btn on" data-tool="wipe">すべて消す</button><button class="btn" data-tool="no">やめる</button></div>` :
         `<div class="row"><button class="btn" data-tool="gear">全キャラの装備をおすすめに戻す</button><button class="btn" data-tool="ask">保存データをすべて消す</button></div>`) +
@@ -184,40 +184,53 @@
   }
 
   /* ---- 結果 ---- */
-  /* コンボに入っている技（1回分の値）。共振（'@res'）も、手で入れた回数だけ足す */
-  const inCombo = R => [{ ...R.res, m: { id: '@res', n: `共振「${R.res.n}」` } }, ...R.moves].filter(y => st.combo[y.m.id] > 0);
-  const comboSum = (R, k) => inCombo(R).reduce((a, y) => a + y[k] * st.combo[y.m.id], 0);
+  /* コンボの回数。共振（'@res'）は、st.combo に数字がなければ自動（溜まる量÷敵のゲージの大きさ。溢れた分は持ち越すので、平均として端数のまま使う）、あれば手入力（0回も手入力） */
+  const byHand = () => st.combo['@res'] !== undefined;
+  const charge = R => R.moves.reduce((a, y) => a + y.gain * (st.combo[y.m.id] || 0), 0);
+  const times = (R, id) => id !== '@res' ? st.combo[id] || 0 : byHand() ? st.combo['@res'] : charge(R) / R.e.gauge;
+  const gp = v => v < .0995 ? (v * 100).toFixed(1) : Math.round(v * 100); /* 技1回で溜まる割合（％） */
+  const tm = n => Number.isInteger(n) ? String(n) : n < .095 ? n.toFixed(2) : n.toFixed(1);
+  /* コンボに入っている技（1回分の値）と回数 k */
+  const inCombo = R => [{ ...R.res, m: { id: '@res', n: `共振「${R.res.n}」` } }, ...R.moves].map(y => ({ ...y, k: times(R, y.m.id) })).filter(y => y.k > 0);
+  const comboSum = (R, k) => inCombo(R).reduce((a, y) => a + y[k] * y.k, 0);
+  const comboSize = R => { const l = inCombo(R), r = l.find(y => y.m.id === '@res'), n = l.reduce((a, y) => a + (y === r ? 0 : y.k), 0); return r ? [n && `技${n}回`, `共振${tm(r.k)}回`].filter(Boolean).join('・') : `${n}回`; };
   const metric = R => st.sel === '@combo' ? comboSum(R, 'exp') : st.sel === '@res' ? R.res.exp : (R.moves.find(x => x.m.id === st.sel) || R.moves[0]).exp;
   const defSel = R => { const g = /共振/.test(R.c.role) ? '@res' : null; if (g) return g; const t = /スキル/.test(R.c.role) ? 'skill' : 'ult'; return R.moves.filter(x => x.m.t === t).sort((a, b) => b.exp - a.exp)[0].m.id; };
   /* 結果欄のコンボ内訳。何種入れても高さが変わらないよう、大きい順に3種と残りの合計だけにする（全部は画面下の「内訳・増減」） */
   const brief = l => { l = l.slice().sort((a, b) => b[1] - a[1]); return l.length < 5 ? l : [...l.slice(0, 3), [`ほか${l.length - 3}種（下の「内訳・増減」に表示）`, l.slice(3).reduce((a, x) => a + x[1], 0)]]; };
-  let last;
+  let last, noteOpen = false, bump = 0; /* noteOpen＝共振の「計算のしかたと注意」を開いているか、bump＝いま足した技で共振が何回増えたか */
   function render(panel) {
     const R = E.calc(full()); last = R;
     if (st.sel !== '@res' && !(st.sel === '@combo' && Object.values(st.combo).some(Boolean)) && !R.moves.some(x => x.m.id === st.sel)) st.sel = defSel(R);
     document.documentElement.style.setProperty('--el', COL[R.c.el]);
     if (panel) { renderPick(); renderInputs(R); }
-    const cs = inCombo(R), cn = y => st.combo[y.m.id], total = comboSum(R, 'exp'), rc = st.combo['@res'] > 0; /* rc＝コンボに共振が入っているか */
+    const cs = inCombo(R), total = comboSum(R, 'exp'), rn = times(R, '@res'), rc = rn > 0, hand = byHand(); /* rn＝共振の回数、rc＝コンボに共振が入っているか、hand＝回数が手入力か */
     if (!cs.length) sheet = false;
+    const g = charge(R), au = g / R.e.gauge, fills = Math.floor(au + 1e-9), pct = Math.max(0, Math.floor((au - fills) * 100 + 1e-9)), bar = `<span class="gb"><i style="width:${pct}%"></i></span>`; /* au＝自動の回数、fills＝満タンになった回数、pct＝次のゲージの溜まり具合 */
     const el = R.c.el, x = R.moves.find(y => y.m.id === st.sel), v = metric(R), name = st.sel === '@combo' ? 'コンボ合計' : st.sel === '@res' ? `共振「${R.res.n}」` : x.m.n;
     const z = st.sel === '@combo' ? { non: comboSum(R, 'non'), crit: comboSum(R, 'crit') } : st.sel === '@res' ? R.res : x;
     const pin = st.pin && st.pin.char === st.cur && st.pin.sel === st.sel ? st.pin.v : 0;
     $('hero').style.setProperty('--pt', `url(${SPP.base}b-${st.cur}.webp)`);
-    $('hero').innerHTML = `<h2>${esc(E.shortName(R.c))}｜${esc(name)}</h2><div class="big">${fmt(v)}</div><div>期待値（会心の出方をならした平均）${pin ? `<br><b>記録した値 ${fmt(pin)} から ${v >= pin ? '+' : '−'}${Math.abs((v / pin - 1) * 100).toFixed(1)}%</b>` : ''}</div>${st.sel === '@combo' ? `<ul class="cl">${brief(cs.map(y => [`${y.m.n} ×${cn(y)}`, y.exp * cn(y)])).map(([n, d]) => `<li><span>${esc(n)}</span><b>${fmt(d)}</b></li>`).join('')}</ul>${rc ? '<p class="rn">共振は手入力の回数ぶん。1人で溜めた場合の値で、味方と溜めるとずれます。</p>' : ''}` : ''}<dl><dt>非会心</dt><dt>会心${st.sel === '@res' ? '（最大）' : st.sel === '@combo' && rc ? '（共振は最大）' : ''}</dt><dt>攻撃力</dt><dd>${fmt(z.non)}</dd><dd>${fmt(z.crit)}</dd><dd>${fmt(Math.floor(R.S.atk))}</dd></dl><button data-pin="1">${pin ? '記録し直す' : 'この値を記録して比較'}</button>${pin ? ' <button data-pin="0">比較をやめる</button>' : ''}`;
+    $('hero').innerHTML = `<h2>${esc(E.shortName(R.c))}｜${esc(name)}</h2><div class="big">${fmt(v)}</div><div>期待値（会心の出方をならした平均）${pin ? `<br><b>記録した値 ${fmt(pin)} から ${v >= pin ? '+' : '−'}${Math.abs((v / pin - 1) * 100).toFixed(1)}%</b>` : ''}</div>${st.sel === '@combo' ? `<ul class="cl">${brief(cs.map(y => [`${y.m.n} ×${tm(y.k)}`, y.exp * y.k])).map(([n, d]) => `<li><span>${esc(n)}</span><b>${fmt(d)}</b></li>`).join('')}</ul>${rc ? `<p class="rn">共振は、${hand ? '自分で決めた回数' : '技で溜まるゲージから自動で出した平均の回数'}です。1人で溜めた場合の値で、味方と溜めるとずれます。</p>` : ''}` : ''}<dl><dt>非会心</dt><dt>会心${st.sel === '@res' ? '（最大）' : st.sel === '@combo' && rc ? '（共振は最大）' : ''}</dt><dt>攻撃力</dt><dd>${fmt(z.non)}</dd><dd>${fmt(z.crit)}</dd><dd>${fmt(Math.floor(R.S.atk))}</dd></dl><button data-pin="1">${pin ? '記録し直す' : 'この値を記録して比較'}</button>${pin ? ' <button data-pin="0">比較をやめる</button>' : ''}`;
     const dock = $('dock'); dock.classList.toggle('cb', !!cs.length); document.body.classList.toggle('has-cb', !!cs.length);
-    put(dock, cs.length ? `<div class="cbs" id="cbs"${sheet ? '' : ' hidden'}><ul>${cs.map(y => `<li><span>${esc(y.m.n)}<small>1回 ${fmt(y.exp)}</small></span><b>${fmt(y.exp * cn(y))}</b><span class="cnt"><button data-del="${y.m.id}" aria-label="${esc(y.m.n)}を1回減らす">−</button><b>${cn(y)}回</b><button data-add="${y.m.id}" aria-label="${esc(y.m.n)}を1回増やす">＋</button></span></li>`).join('')}</ul>
+    put(dock, cs.length ? `<div class="cbs" id="cbs"${sheet ? '' : ' hidden'}><ul>${cs.map(y => `<li><span>${esc(y.m.n)}<small>1回 ${fmt(y.exp)}${y.m.id === '@res' ? hand ? '・手入力' : '・自動' : ''}</small></span><b>${fmt(y.exp * y.k)}</b><span class="cnt">${y.m.id === '@res' && !hand ? `<b>${tm(y.k)}回</b>` : `<button data-del="${y.m.id}" aria-label="${esc(y.m.n)}を1回減らす">−</button><b>${tm(y.k)}回</b><button data-add="${y.m.id}" aria-label="${esc(y.m.n)}を1回増やす">＋</button>`}</span></li>`).join('')}</ul>
       <div class="acts"><button data-sel="${st.sel === '@combo' ? '' : '@combo'}">${st.sel === '@combo' ? '技ごとに戻す' : '結果欄も合計に'}</button><a href="#hero" data-close="1">結果を見る</a><button data-clear="1">空にする</button></div></div>
-      <button class="cbb" data-sheet="1" aria-expanded="${sheet}" aria-controls="cbs"><span class="tot">コンボ合計（${cs.reduce((a, y) => a + cn(y), 0)}回）<b>${fmt(total)}</b></span><span class="tg">${sheet ? '閉じる' : '内訳・増減'}</span><span class="ls">${cs.map(y => `<i>${esc(y.m.n)} ×${cn(y)}</i>`).join('')}</span></button>` :
+      <button class="cbb" data-sheet="1" aria-expanded="${sheet}" aria-controls="cbs"><span class="tot">コンボ合計（技${cs.reduce((a, y) => a + (y.m.id === '@res' ? 0 : y.k), 0)}回）<b>${fmt(total)}</b></span><span class="tg">${sheet ? '閉じる' : '内訳・増減'}</span><span class="lw"><span class="dg${bump > 0 ? ' up' : ''}"><span>共振 ${tm(rn)}回</span>${hand ? '<small>自分で決めた回数</small>' : `${bar}<small>${bump > 0 ? `共振＋${bump}` : `次まで${100 - pct}%`}</small>`}</span><span class="ls">${cs.filter(y => y.m.id !== '@res').map(y => `<i>${esc(y.m.n)} ×${tm(y.k)}</i>`).join('')}</span></span></button>` :
       `<div><span id="dk">${esc(name)}</span><b id="dv">${fmt(v)}</b></div><a href="#hero">結果を見る</a>`);
-    const cnt = (id, n, k) => `<td class="ct"><span class="${k ? 'on' : ''}"><button data-del="${id}" aria-label="${esc(n)}をコンボから1回減らす"${k ? '' : ' disabled'}>−</button><b>${k || 0}</b><button class="plus" data-add="${id}" aria-label="${esc(n)}をコンボに1回追加">＋</button></span></td>`;
+    const cnt = (id, n, k) => `<td class="ct"><span class="${k ? 'on' : ''}"><button data-del="${id}" aria-label="${esc(n)}をコンボから1回減らす"${k ? '' : ' disabled'}>−</button><b>${tm(k || 0)}</b><button class="plus" data-add="${id}" aria-label="${esc(n)}をコンボに1回追加">＋</button></span></td>`;
     let gr = ''; const rows = [];
     for (const y of R.moves) {
       if (y.m.t !== gr) { gr = y.m.t; rows.push(`<tr><th class="gr" colspan="3">${E.TY[gr]} Lv.${y.lv}</th><th class="gr num"></th></tr>`); }
-      rows.push(`<tr data-m="${y.m.id}" class="${st.sel === y.m.id ? 'sel' : ''}"><td><button class="mb">${esc(y.m.n)}</button><small>${(y.scale * 100).toFixed(2)}%${y.hits > 1 ? `・${y.hits}ヒット` : ''}</small></td><td class="num">${fmt(y.non)}<br><b>${fmt(y.crit)}</b></td><td class="num"><b>${fmt(y.exp)}</b></td>${cnt(y.m.id, y.m.n, cn(y))}</tr>`);
+      rows.push(`<tr data-m="${y.m.id}" class="${st.sel === y.m.id ? 'sel' : ''}"><td><button class="mb">${esc(y.m.n)}</button><small>${(y.scale * 100).toFixed(2)}%${y.hits > 1 ? `・${y.hits}ヒット` : ''}</small>${y.gain ? `<small class="gz">ゲージ+${gp(y.gain / R.e.gauge)}%</small>` : ''}</td><td class="num">${fmt(y.non)}<br><b>${fmt(y.crit)}</b></td><td class="num"><b>${fmt(y.exp)}</b></td>${cnt(y.m.id, y.m.n, times(R, y.m.id))}</tr>`);
     }
-    $('moves').innerHTML = `${rc ? `<div class="note rl"><b>共振をコンボに入れるときの注意</b><ul>${E.RESNOTE.map(t => `<li>${t}</li>`).join('')}</ul></div>` : ''}<table><thead><tr><th>技と倍率</th><th class="num">非会心<br>会心</th><th class="num">期待値</th><th></th></tr></thead><tbody><tr data-m="@res" class="${st.sel === '@res' ? 'sel' : ''}"><td><button class="mb">共振「${R.res.n}」1回分</button><small>${E.RES[el].t}${R.res.hits > 5 ? `（${R.res.hits}回）` : ''}</small></td><td class="num">${fmt(R.res.non)}<br><b>${fmt(R.res.crit)}</b></td><td class="num"><b>${fmt(R.res.exp)}</b></td>${cnt('@res', `共振「${R.res.n}」`, st.combo['@res'])}</tr>${rows.join('')}</tbody></table><p class="note">致命攻撃は常にブレイク中として計算します。</p>`;
+    const box = $('moves').querySelector('.rl details'); if (box) noteOpen = box.open; /* 作り直しても、開閉はいまの画面に合わせる */
+    const names = f => cs.filter(y => y.m.id !== '@res' && f(y.m)).map(y => esc(y.m.n)).join('、'), lost = names(m => m.r === undefined), temp = names(m => m.q);
+    $('moves').innerHTML = `<div class="rl"><p class="rh"><b>共振ゲージ</b><span>${hand ? '自分で決めた回数' : '自動で加算'}</span></p>
+      <p class="rq"><b>共振 ${tm(rn)}回</b><span>${hand ? `自動なら ${tm(au)}回` : `満タン ${fills}回＋次のゲージ ${pct}%`}</span></p>${hand ? '' : bar}
+      <p>${hand ? '共振の−と＋で決めた回数を、合計に足しています。' : g ? `満タンになるたびに共振が1回起きます。溢れた分は次のコンボに持ち越すので、平均の${tm(au)}回分のダメージを合計に足しています。` : '下の＋で技を足すと、ここにゲージが溜まります。満タンになるたびに共振が1回増え、ダメージも合計に自動で足されます。'}</p>${lost ? `<p>溜まる量のデータがない技が入っています（0として計算）：${lost}</p>` : ''}${temp ? `<p>溜まる量が暫定値の技が入っています：${temp}</p>` : ''}
+      <div class="ra"><details${noteOpen ? ' open' : ''}><summary>計算のしかたと注意</summary><p>溜まる量 ${fmt(g)} ÷ 敵のゲージの大きさ ${fmt(R.e.gauge)} ＝ 約${tm(au)}回</p><ul>${E.RESNOTE.map(t => `<li>${t}</li>`).join('')}</ul></details>${hand ? '<button class="btn" data-auto="1">共振の回数を自動に戻す</button>' : '<button class="btn" data-hand="1">回数を自分で決める</button>'}</div></div><table><thead><tr><th>技と倍率</th><th class="num">非会心<br>会心</th><th class="num">期待値</th><th></th></tr></thead><tbody><tr data-m="@res" class="${st.sel === '@res' ? 'sel' : ''}"><td><button class="mb">共振「${R.res.n}」1回分</button><small>${E.RES[el].t}${R.res.hits > 5 ? `（${R.res.hits}回）` : ''}</small></td><td class="num">${fmt(R.res.non)}<br><b>${fmt(R.res.crit)}</b></td><td class="num"><b>${fmt(R.res.exp)}</b></td>${hand ? cnt('@res', `共振「${R.res.n}」`, rn) : `<td class="ct"><span class="au${rc ? ' on' : ''}"><small>自動</small><b>${tm(rn)}回</b></span></td>`}</tr>${rows.join('')}</tbody></table><p class="note">致命攻撃は常にブレイク中として計算します。</p>`;
     steps(R, x); stats(R); compare();
-    save();
+    save(); bump = 0;
   }
   const pc = v => E.num(v * 100, 2) + '%', mul = v => '×' + E.num(v, 4);
   function steps(R, x) {
@@ -243,6 +256,7 @@
       rows.push(['最終ダメージ', mul(p.fd), `最後に端数を切り上げ${own('finalDmgPct')}`]);
       if (d.one) rows.push([`この1ヒットの期待値`, fmt(d.exp), '上を順に掛けた値']);
       rows.push(['期待値', fmt(x.exp), d.one ? `全${x.hits}ヒットの合計` : '上を順に掛けた値']);
+      rows.push(['溜まる共振ゲージ', x.m.r === undefined ? '不明' : fmt(x.gain), x.m.r === undefined ? 'この技はデータがないため、コンボの共振の回数には0として入ります' : `敵のゲージ ${fmt(R.e.gauge)} の${pc(x.gain / R.e.gauge)}。共振効率 ${pc(S.resonanceEfficiency || 0)} の倍率 ${mul(E.gaugeRate(S.resonanceEfficiency))}${ex && !d.big.plain ? 'と、防御損耗と同じ倍率' : ''}を含む。${x.m.q ? 'この技の値は暫定値です。' : ''}ダメージの計算には関係しません`]);
     }
     $('steps').innerHTML = rows.map(([a, b, c]) => `<div class="step"><span>${a}</span><b>${b}</b><small>${esc(c)}</small></div>`).join('');
   }
@@ -320,7 +334,7 @@
     const b = me(), k = p.split('.'), v = el.type === 'checkbox' ? el.checked : el.dataset.n ? (raw === '' ? '' : Number(raw)) : raw !== '' && /^-?\d+$/.test(raw) && !/(suit|id|char|mot)$/.test(p) ? +raw : raw;
     if (k[0] === 'all') { if (v !== '*') b.gear.forEach(g => { g[k[1]] = v; }); return; }
     if (k[0] === 'en') {
-      if (k[1] === 'key') { const e = ENEMY.find(x => x[0] === v); st.enemy = { ...st.enemy, key: v, ...(e[2] ? { ...e[2], res: { ...e[2].res } } : {}) }; } else { if (k[1] === 'res') st.enemy.res[k[2]] = +v || 0; else st.enemy[k[1]] = el.dataset.n ? +v || 0 : v; if (el.dataset.n) st.enemy.key = 'cus'; }
+      if (k[1] === 'key') { const e = ENEMY.find(x => x[0] === v); st.enemy = { ...st.enemy, key: v, ...(e[2] ? { ...e[2], res: { ...e[2].res } } : {}) }; } else { if (k[1] === 'res') st.enemy.res[k[2]] = +v || 0; else st.enemy[k[1]] = el.dataset.n ? +v || 0 : v; if (el.dataset.n && k[1] !== 'gv') st.enemy.key = 'cus'; }
       return;
     }
     if (k[0] === 'al') {
@@ -380,11 +394,17 @@
     }
     else if (d.reset) { undo = null; tool = ''; delete st.b[st.cur]; st.sel = ''; render(1); }
     else if (d.pin) { st.pin = +d.pin ? { char: st.cur, sel: st.sel, v: metric(last) } : null; render(0); }
-    else if (d.add || d.del) { /* コンボを増減したら、結果欄もコンボの合計にする。空になったら、前に見ていた技へ戻す */
-      const id = d.add || d.del; if (d.add) st.combo[id] = (st.combo[id] || 0) + 1; else if (!(--st.combo[id] >= 1)) delete st.combo[id];
+    else if (d.add || d.del || d.hand) { /* コンボを増減したら、結果欄もコンボの合計にする。空になったら、前に見ていた技へ戻す */
+      const id = d.hand ? '@res' : d.add || d.del, was = Math.floor(charge(last) / last.e.gauge + 1e-9);
+      if (d.hand) st.combo[id] = Math.max(1, Math.round(times(last, id))); /* 「回数を自分で決める」：自動の回数に近い整数から始める */
+      else if (id === '@res') { const n = times(last, id); st.combo[id] = d.add ? Math.floor(n + 1e-9) + 1 : Math.max(0, Math.ceil(n - 1e-9) - 1); }
+      else if (d.add) st.combo[id] = (st.combo[id] || 0) + 1; else if (!(--st.combo[id] >= 1)) delete st.combo[id];
+      if (!Object.values(st.combo).some(Boolean)) st.combo = {}; /* 技がなくなったら、共振の0回（手入力）も消して自動に戻す */
+      bump = byHand() ? 0 : Math.floor(charge(last) / last.e.gauge + 1e-9) - was;
       if (Object.values(st.combo).some(Boolean)) show('@combo'); else if (st.sel === '@combo') show('');
       steady(t, () => render(0));
     }
+    else if (d.auto) { delete st.combo['@res']; if (!Object.values(st.combo).some(Boolean) && st.sel === '@combo') show(''); steady(t, () => render(0)); }
     else if (d.sheet) { sheet = !sheet; render(0); }
     else if (d.clear) { st.combo = {}; if (st.sel === '@combo') show(''); steady(t, () => render(0)); }
     else if (d.sel !== undefined) { show(d.sel); steady(t, () => render(0)); }
@@ -395,10 +415,11 @@
   dlg.addEventListener('click', e => { if (e.target === dlg) shut(); }); /* 枠の外を押したら閉じる */
   $('dock').addEventListener('click', e => { if (e.target.closest('[data-close]')) { sheet = false; render(0); } else click(e); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheet) { sheet = false; render(0); } });
+  const PAGES = ['calc', 'help', 'rules', 'data', 'sources'];
   function route() {
     return; /* 公開版ではページが別々のファイルなので、切り替えない */
-    const h = location.hash.slice(1), v = ['calc', 'help', 'rules', 'data', 'sources'].find(x => h === x || h.startsWith(x + '-')) || (h === 'hero' ? 'calc' : 'calc');
-    ['calc', 'help', 'rules', 'data', 'sources'].forEach(x => $(x).classList.toggle('on', x === v));
+    const h = location.hash.slice(1), v = PAGES.find(x => h === x || h.startsWith(x + '-')) || (h === 'hero' ? 'calc' : 'calc');
+    PAGES.forEach(x => $(x).classList.toggle('on', x === v));
     document.querySelectorAll('nav a').forEach(a => a.getAttribute('href') === '#' + v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
     if (h.includes('-') || h === 'hero') { const n = $(h); if (n) n.scrollIntoView(); } else if (h) scrollTo(0, 0);
   }
@@ -409,6 +430,6 @@
   if (hot && hot.snapshot) hot.snapshot(() => st);
   const start = d => { load(d && d.b ? d : null); render(1); dispatchEvent(new Event('sp-start')); };
   if (hot && hot.ready) hot.ready(start); else start(hot && hot.data);
-  window.SPA = { route, day, rec, locked, fmt, COL, vText, target, trial, rank, mix, enchLabel, enchIds: ENCHD, get last() { return last; }, get sel() { return st.sel; }, get combo() { return { ...st.combo }; } };
+  window.SPA = { route, day, rec, locked, fmt, COL, vText, target, trial, rank, mix, enchLabel, enchIds: ENCHD, get last() { return last; }, get sel() { return st.sel; }, inCombo, comboSum, comboSize, byHand, tm };
   route();
 })();

@@ -33,5 +33,8 @@
   ['pointerdown', 'keydown'].forEach(t => addEventListener(t, () => boot(), { once: true, passive: true }));
   addEventListener('pageshow', e => { if (e.persisted) { if (P.page === 'rules') location.reload(); else resume(); } }); /* 「戻る」で古い計算例を見せない */
   resume();
+  /* キャラ別ページの「○○で計算する」から（#c1001）。一覧で選んだときと同じ動きにする。再読み込みで選び直さないよう、URLの印は消す */
+  const c = P.page === 'calc' && /^#c(\d+)$/.exec(location.hash);
+  if (c) { const n = document.querySelector(`#chars [data-char="${c[1]}"]`); if (n) n.click(); history.replaceState(null, '', location.pathname); }
   if (P.page === 'rules') { let s; try { s = localStorage.getItem('sp-calc-v1'); } catch (e) { /* なし */ } if (s) boot(); } /* 計算例を、保存した設定の値にする */
 })();

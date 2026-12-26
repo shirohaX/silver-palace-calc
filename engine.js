@@ -77,7 +77,9 @@
     cor: { n: '分解', h: [.62421, .62421, .62421, 4.36947], t: '62.42%×3＋436.95%' },
   };
   /* 共振をコンボに入れるときの注意。計算機の技の一覧と「仕様」が同じ文を使う */
-  const RESNOTE = ['共振が何回起きるかは計算していません。実戦で起きた回数を数えて、＋で入れてください。技を足しても、共振効率を上げても、回数は自動では増えません。', '1回分の値は、計算中のキャラが1人でゲージを溜めた場合のものです。味方と一緒に溜めると、溜めた全員の能力が貢献量の割合で平均されるため、実戦の値とずれます。', '「会心」の合計は、共振会心で最大の倍率が出た場合の上限です。毎回は出ないので、設定を比べるときは期待値を見てください。'];
+  const RESNOTE = ['回数は「コンボの技で溜まる量 ÷ 敵のゲージの大きさ」です。溢れた分は次のゲージに持ち越されるので、同じコンボを繰り返したときの平均として小数で出します。ゲージが空の状態から1回だけなら、小数点以下は切り捨てです。', 'ゲージの大きさは敵のランクで違い、解析データではボス2,000、精鋭1,500、通常の敵1,000です。実機で確かめたのは、仮想実験のLv.80のボスとLv.35の通常の敵の2体だけです。「敵」で変えられます。', '計算中のキャラが1人で溜めた場合の値です。同じ属性の味方がいると回数は増え、1回の威力は溜めた全員の能力の平均になります。パリィで溜まる分は入っていません。', '「会心」の合計は、共振会心で最大の倍率が出た場合の上限です。毎回は出ないので、設定を比べるときは期待値を見てください。'];
+  /* 共振効率によるゲージの溜まり方の倍率 */
+  const gaugeRate = eff => Math.round(1.015 ** t4((eff || 0) / .015) * 1e4) / 1e4;
   function resonance(el, s, e, iceExtra) {
     const hs = el === 'ice' && iceExtra ? Array(5 + iceExtra).fill(.46816) : RES[el].h;
     const m2 = Math.max(0, rate((s.allDmg || 0) + (s['el_' + el] || 0) + (s.taken || 0))), m3 = Math.max(0, rate((s.deep || 0) + (s['deep_' + el] || 0)));
@@ -219,7 +221,7 @@
   function enemyOf(b) {
     const e = b.enemy, res = {};
     for (const k in RESV) res[k] = (e.res[k] ?? 10) / 100;
-    return { def: Math.max(0, +e.def || 0), res, abn: e.abn / 100, stunned: !!e.stun, defLoss: e.loss / 100, stunTaken: e.st / 100, critRes: 0 };
+    return { def: Math.max(0, +e.def || 0), res, abn: e.abn / 100, stunned: !!e.stun, defLoss: e.loss / 100, stunTaken: e.st / 100, critRes: 0, gauge: +(e.gauge ?? 2000) || +e.gv || 2000 };
   }
   function skillLv(b, t) {
     const k = LV[t], ench = { basic: 'basicLevel', skill: 'skillLevel', ult: 'ultimateLevel', chain: 'chainLevel' }[k], seen = new Set();
@@ -233,6 +235,8 @@
   };
   function moveDamage(b, B, mv, enemy) {
     const ex = mv.t === 'exec', en = ex ? { ...enemy, stunned: true } : enemy, lv = skillLv(b, mv.t), el = mv.e || B.c.el, out = { non: 0, crit: 0, exp: 0, scale: 0, hits: 0, lv, rows: [] };
+    /* gain＝1回で溜まる、自分の属性の共振ゲージ。致命攻撃は、防御損耗と同じ倍率（共振累積速度）が掛かる。直接攻撃の扱い（フェイス）は除く */
+    out.gain = mv.r === undefined || el !== B.c.el ? 0 : db.arr[mv.r][lv - 1] * gaugeRate(B.S.resonanceEfficiency) * (ex && !mv.h[0][4] ? en.defLoss : 1);
     for (const [id, a, n, fl, plain] of mv.h) { /* plain＝固定値はあるが直接攻撃の扱い（フェイスの致命攻撃）。固定値にレベルの係数が掛からず、防御損耗も乗らない */
       let s = B.S; const loc = B.local.filter(([f]) => hitOk(f.only, mv, id, el));
       if (loc.length) { s = { ...s }; loc.forEach(([, k, v]) => Object.entries(v).forEach(([x, y]) => { s[x] = (s[x] || 0) + y * k; })); }
@@ -256,5 +260,5 @@
     const moves = B.c.mv.filter(m => m.id !== 'lightning' || cs).map(m => ({ m, ...moveDamage(b, B, m, e) }));
     return { ...B, e, moves, res: resonance(B.c.el, B.S, e, b.char === '1008' && b.passive ? 2 : 0) };
   }
-  root.SPE = { EL, TY, LV, STAT, FLAT, statName, statText, num, t4, hit, defRatio, ampOutcomes, resonance, RES, RESNOTE, effects, stackOf, build, calc, enemyOf, moveDamage, breakdown, skillLv, suitOf, gearStat, levelKeys, CM, MM, SM, RM, CAT, KM, shortName, RESV, SUIT, REV };
+  root.SPE = { EL, TY, LV, STAT, FLAT, statName, statText, num, t4, hit, defRatio, ampOutcomes, resonance, gaugeRate, RES, RESNOTE, effects, stackOf, build, calc, enemyOf, moveDamage, breakdown, skillLv, suitOf, gearStat, levelKeys, CM, MM, SM, RM, CAT, KM, shortName, RESV, SUIT, REV };
 })(typeof window === 'undefined' ? globalThis : window);
