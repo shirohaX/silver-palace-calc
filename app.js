@@ -3,8 +3,8 @@
   const E = SPE, $ = id => document.getElementById(id), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const COL = { fire: '#a82a1c', ice: '#1c6f8f', elec: '#3f4fb5', grav: '#5b2a86', rad: '#8a6100', pur: '#5d6672', cor: '#3f6a35' };
   const fmt = n => Math.round(n).toLocaleString('ja-JP'), SLOT = ['頭', '首飾り', 'サブ武器', 'アクセサリー'], KEY = 'sp-calc-v1';
-  const ENEMY = [['te', '仮想実験（Lv.75・防御950・全員攻撃力+20%）', { lv: 75, def: 950, abn: 50, env: true, res: {} }], ['b80', '標準ボス Lv.80（防御1000）', { lv: 80, def: 1000, abn: 50, env: false, res: {} }],
-    ['car', '「シンデレラ」車両（凍結弱点）', { lv: 75, def: 950, abn: 50, env: true, res: { fire: 0, ice: -20, elec: 0, grav: 0, rad: 0, pur: 0, cor: 0 } }], ['b110', '高難度 Lv.110（防御1300）', { lv: 110, def: 1300, abn: 50, env: false, res: {} }],
+  const ENEMY = [['te', '仮想実験（Lv.75・防御950・全員攻撃力+20%）', { lv: 75, def: 950, abn: 100, env: true, res: {} }], ['b80', '標準ボス Lv.80（防御1000）', { lv: 80, def: 1000, abn: 100, env: false, res: {} }],
+    ['car', '「シンデレラ」車両（凍結弱点）', { lv: 75, def: 950, abn: 100, env: true, res: { fire: 0, ice: -20, elec: 0, grav: 0, rad: 0, pur: 0, cor: 0 } }], ['b110', '高難度 Lv.110（防御1300）', { lv: 110, def: 1300, abn: 100, env: false, res: {} }],
     ['dum', '防御0・耐性0の的（検算用）', { lv: 80, def: 0, abn: 50, env: false, res: { fire: 0, ice: 0, elec: 0, grav: 0, rad: 0, pur: 0, cor: 0 } }], ['cus', '自分で入力', null]];
   const ENCH = Object.keys(SP.ench), SUP = /支援/, HEAL = /回復/;
 
@@ -31,7 +31,14 @@
   function migrate(s) {
     if (s.v < 4) toV4(s);
     if (s.v < 5) toV5(s);
+    if (s.v < 6) toV6(s);
     return s;
+  }
+  /* 版6：敵の共振耐性の初期値を50%から100%へ（根拠は docs/DATA.md）。50%のままなら直し、共振を含む「記録した値」は比べられなくなるので消す。検算用の的（dum）は変えない */
+  function toV6(s) {
+    const e = s.enemy;
+    if (e && e.key !== 'dum' && +e.abn === 50) { s.enemy = { ...e, abn: 100 }; if (s.pin && /^@/.test(s.pin.sel)) s.pin = null; }
+    s.v = 6;
   }
   /* 版5：味方の触媒を1つ（cat）から3つ（cats）へ。効果のオン・オフとスタック数も、新しい名前へ引き継ぐ */
   function toV5(s) {
@@ -53,7 +60,7 @@
     });
     s.v = 4;
   }
-  const blank = () => ({ v: 5, cur: '1001', b: {}, enemy: { key: 'te', stun: false, loss: 100, st: 0, gauge: 2000, gv: 0, ...ENEMY[0][2], res: { ...ENEMY[0][2].res } }, allies: [{}, {}, {}], sel: '', combo: {}, pin: null, cmp: 'ench', filt: '' });
+  const blank = () => ({ v: 6, cur: '1001', b: {}, enemy: { key: 'te', stun: false, loss: 100, st: 0, gauge: 2000, gv: 0, ...ENEMY[0][2], res: { ...ENEMY[0][2].res } }, allies: [{}, {}, {}], sel: '', combo: {}, pin: null, cmp: 'ench', filt: '' });
   let st = blank(), undo = null, tool = '', sheet = false; /* sheet＝画面下のコンボ内訳を開いているか。  undo＝直前のリセット前の状態、tool＝リセット欄の表示（''・ask・done） */
   /* 全キャラの装備・啓示・追記・モーティヴと、味方の装備だけを初期値へ。レベルや心象深度、触媒は残す */
   function regear() {
