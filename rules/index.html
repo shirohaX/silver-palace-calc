@@ -17,7 +17,7 @@
 <meta property="og:image" content="https://shirohax.github.io/silver-palace-calc/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="google-site-verification" content="K-E6t3YSIacplfA4v2UAHxrE7vgJc6RpXeiGeOiy5tU">
-<script>window.SPP={"page":"rules","base":"../","lib":["../data.js?v=80e90c2c","../update.js?v=062e0155","../engine.js?v=f82d9032","../rec.js?v=7cda83d0","../app.js?v=8b8dac53","../docs.js?v=6bef54bc","../chat.js?v=a8361064"]}</script>
+<script>window.SPP={"page":"rules","base":"../","lib":["../data.js?v=80e90c2c","../update.js?v=eb4114ea","../engine.js?v=c8b7fedd","../rec.js?v=7cda83d0","../app.js?v=2d167d07","../docs.js?v=894e0bb1","../chat.js?v=5f7f8d50"]}</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,700&family=Shippori+Mincho+B1:wght@800&family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap">
 <style>
 :root{color-scheme:light dark;--el:#5b2a86;--bg:light-dark(#d8dbe2,#0b0e1a);--sheet:light-dark(#eef0f3,#151a2c);--ink:light-dark(#14161f,#e9ebf3);--sub:light-dark(#4b5061,#a9b0c6);--line:light-dark(#b4b9c6,#38405e);--soft:light-dark(#dfe2e9,#1e2540);--field:light-dark(#fafbfc,#0f1323);--acc:light-dark(#1d2c8f,#aab6ff);--plate:#0c0f1d;--gold:#ecd9a0;--draft:light-dark(#6d7590,#6f7cb0)}
@@ -188,14 +188,14 @@ code{background:var(--sheet);padding:2px 6px;border-radius:3px;font:15px/1.7 ui-
 <div class="band"><div class="wrap">
 <h2>ダメージは「足し算の枠」と「掛け算の枠」で決まる</h2>
 <p>1ヒットのダメージは下の順に掛け算されます。数値は計算機でいま表示中の技です。同じ枠の効果は足し算なので積むほど1つあたりの価値が下がり、別枠の効果は下がりません。</p>
-<div class="flow" id="flow"><div><b>攻撃力</b><span>2,644</span><small>ムニン「チャージ射撃（スキル長押し）」の場合</small></div><div><b>防御係数</b><span>×0.513</span><small>自分のレベル、敵の防御、防御力無視</small></div><div><b>技の倍率</b><span>×332.6%</span><small>スキルレベルで伸びる</small></div><div><b>与ダメージの枠（足し算）</b><span>×1.98</span><small>与ダメージ＋属性＋技種＋敵の被ダメージ</small></div><div><b>ダメージブースト（独立）</b><span>×1</span><small>他の枠と混ざらない</small></div><div><b>属性耐性</b><span>×0.9</span><small>1＋貫通−耐性</small></div><div><b>会心と制圧ダメージ</b><span>×1.264</span><small>会心の期待値に、制圧ダメージ×固有係数を足す</small></div><div><b>最終ダメージ</b><span>×1</span><small>一部の心象深度など</small></div><div><b>期待値</b><span>10,163</span></div></div>
+<div class="flow" id="flow"><div><b>攻撃力</b><span>2,753</span><small>ムニン「チャージ射撃（スキル長押し）」の場合</small></div><div><b>防御係数</b><span>×0.513</span><small>自分のレベル、敵の防御、防御力無視</small></div><div><b>技の倍率</b><span>×332.6%</span><small>スキルレベルで伸びる</small></div><div><b>与ダメージの枠（足し算）</b><span>×1.98</span><small>与ダメージ＋属性＋技種＋敵の被ダメージ</small></div><div><b>ダメージブースト（独立）</b><span>×1</span><small>他の枠と混ざらない</small></div><div><b>属性耐性</b><span>×0.9</span><small>1＋貫通−耐性</small></div><div><b>会心と制圧ダメージ</b><span>×1.264</span><small>会心の期待値に、制圧ダメージ×固有係数を足す</small></div><div><b>最終ダメージ</b><span>×1</span><small>一部の心象深度など</small></div><div><b>期待値</b><span>10,580</span></div></div>
 <p>各段階で小数第4位より下を切り捨て、最後に1ヒットごとに切り上げます。多段技はヒットごとに端数処理するため、合計倍率で一括計算した値と数ポイントずれます。（<a href="https://github.com/AmicBeam/silver_palace_lab">検証資料v3.1の実装</a>、<a href="https://hakugincalc.com/keisanshiki/">計算式の解説</a>）</p>
 </div></div>
 <nav class="wrap toc" aria-label="仕様の目次"><a href="#rules-atk">攻撃力</a><a href="#rules-def">防御</a><a href="#rules-bonus">与ダメとダメージブースト</a><a href="#rules-crit">会心と制圧</a><a href="#rules-res">共振</a><a href="#rules-break">ブレイク</a></nav>
 <div class="band" id="rules-atk"><div class="wrap">
 <h2>攻撃力は「基礎値」に%が掛かる</h2>
 <p><code>攻撃力 =（キャラ基礎 ＋ モーティヴ基礎）×（1 ＋ 攻撃力%の合計）＋ 実数の攻撃力</code></p>
-<p>首飾りのメイン（★5・Lv.70で+325.5）、頭のサブ（+162〜324）、追記の実数（+17〜85）には%が掛かりません。戦闘中の攻撃力バフも同じ%の枠に足されます。仮想実験の「全員の攻撃力+20%」もここです。</p>
+<p>首飾りのメイン（★5・Lv.70で+325.5）、頭のサブ（+162〜324）、追記の実数（+17〜85）には%が掛かりません。戦闘中の攻撃力バフも同じ%の枠に足されます。仮想実験の長期課題の「攻撃力+30%」（戦闘開始から60秒間）もここです。</p>
 <p>画面の攻撃力は切り捨て表示ですが、計算には小数第4位までの値が使われます。</p>
 </div></div>
 <div class="band" id="rules-def"><div class="wrap two"><div>

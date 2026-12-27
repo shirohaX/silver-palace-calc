@@ -17,7 +17,7 @@
 <meta property="og:image" content="https://shirohax.github.io/silver-palace-calc/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="google-site-verification" content="K-E6t3YSIacplfA4v2UAHxrE7vgJc6RpXeiGeOiy5tU">
-<script>window.SPP={"page":"help","base":"../","lib":["../data.js?v=80e90c2c","../update.js?v=062e0155","../engine.js?v=f82d9032","../rec.js?v=7cda83d0","../app.js?v=8b8dac53","../docs.js?v=6bef54bc","../chat.js?v=a8361064"]}</script>
+<script>window.SPP={"page":"help","base":"../","lib":["../data.js?v=80e90c2c","../update.js?v=eb4114ea","../engine.js?v=c8b7fedd","../rec.js?v=7cda83d0","../app.js?v=2d167d07","../docs.js?v=894e0bb1","../chat.js?v=5f7f8d50"]}</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,700&family=Shippori+Mincho+B1:wght@800&family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap">
 <style>
 :root{color-scheme:light dark;--el:#5b2a86;--bg:light-dark(#d8dbe2,#0b0e1a);--sheet:light-dark(#eef0f3,#151a2c);--ink:light-dark(#14161f,#e9ebf3);--sub:light-dark(#4b5061,#a9b0c6);--line:light-dark(#b4b9c6,#38405e);--soft:light-dark(#dfe2e9,#1e2540);--field:light-dark(#fafbfc,#0f1323);--acc:light-dark(#1d2c8f,#aab6ff);--plate:#0c0f1d;--gold:#ecd9a0;--draft:light-dark(#6d7590,#6f7cb0)}
@@ -191,7 +191,7 @@ code{background:var(--sheet);padding:2px 6px;border-radius:3px;font:15px/1.7 ui-
 <ol class="how">
 <li><h3>キャラと味方を選ぶ</h3><div><p>「計算機」のいちばん上の枠を押すと、一覧が開きます。味方は空でも計算できます。</p></div><button class="btn" type="button" data-go="team">キャラを選ぶ</button></li>
 <li><h3>育成と装備を合わせる</h3><div><p>最初は<b>Lv.80、スキルレベル8、★5装備</b>など、育成が進んだ値が入っています。育成の途中なら、「キャラクター」から「触媒」までを上から順に直してください。</p></div><button class="btn" type="button" data-go="b">育成を合わせる</button></li>
-<li><h3>敵を選ぶ</h3><div><p>最初は仮想実験の敵で、<b>攻撃力+20%の環境効果が入っています</b>。ほかの敵は「プリセット」で選び、自分で入力するときはこの効果をオフにします。</p><p><b>ブレイク中かどうかで、最適な装備は変わりやすい</b>です。「ブレイク中（制圧ダメージの上乗せなし）」のオンとオフの両方で、「何を変えると伸びるか」を見比べます。</p></div><button class="btn" type="button" data-go="e">敵を選ぶ</button></li>
+<li><h3>敵を選ぶ</h3><div><p>最初は仮想実験の「長期課題」の敵で、<b>戦闘開始から60秒間だけ効く、攻撃力+30%が入っています</b>。60秒を過ぎたあとや、ほかの敵では、この効果をオフにします。</p><p>「ブレインストーミング」の効果は、期間ごとに変わるため入れていません。攻撃力+30%をオフにして、ゲーム内の説明にある値を「手動補正」か敵の耐性に入れてください。</p><p><b>ブレイク中かどうかで、最適な装備は変わりやすい</b>です。「ブレイク中（制圧ダメージの上乗せなし）」のオンとオフの両方で、「何を変えると伸びるか」を見比べます。</p></div><button class="btn" type="button" data-go="e">敵を選ぶ</button></li>
 <li><h3>実戦で切れる効果を外す</h3><div><p>最初は、条件付きの効果が<b>すべて最大で発動した状態</b>です。そのままだと実戦より高く出やすいので、続かない効果はオフにするか、個数を減らします。</p></div><button class="btn" type="button" data-go="fx">効果を外す</button></li>
 <li><h3>技を押して結果を見る</h3><div><p>「技ごとのダメージ」で技名を押すと、大きな数字と「計算の内訳」がその技に変わります。右端の＋で技を足すと、コンボの合計になります。</p></div><button class="btn" type="button" data-go="moves">結果を見る</button></li>
 </ol>
@@ -208,7 +208,7 @@ code{background:var(--sheet);padding:2px 6px;border-radius:3px;font:15px/1.7 ui-
 <ol class="how">
 <li><h3>会心の有無をそろえる</h3><div><p>期待値ではなく、「非会心」か「会心」の値と比べます。</p></div></li>
 <li><h3>1ヒットか合計かをそろえる</h3><div><p>「3ヒット」などと書かれた技の値は、全ヒットの合計です。1ヒットずつの数字とは一致しません。</p></div></li>
-<li><h3>攻撃力をそろえる</h3><div><p>「発動中の効果」を「すべて解除」にし、敵の「全員の攻撃力+20%（仮想実験の環境効果）」をオフにします。その状態で「最終ステータス」の攻撃力を、ゲームの戦闘外のステータス画面と比べます。違えば、レベル、モーティヴ、装備、追記のどれかがずれています。確かめたら「すべて発動」で戻せます。</p></div><button class="btn" type="button" data-go="stats">最終ステータスを見る</button></li>
+<li><h3>攻撃力をそろえる</h3><div><p>「発動中の効果」を「すべて解除」にし、敵の「攻撃力+30%（長期課題の最初の60秒）」をオフにします。その状態で「最終ステータス」の攻撃力を、ゲームの戦闘外のステータス画面と比べます。違えば、レベル、モーティヴ、装備、追記のどれかがずれています。確かめたら「すべて発動」で戻せます。</p></div><button class="btn" type="button" data-go="stats">最終ステータスを見る</button></li>
 <li><h3>原因を自動で探す</h3><div><p>ゲームで出たダメージを入れると、効果の有無や敵の設定を変えて計算し、同じ値になる設定を探します。</p></div><button class="btn" type="button" data-q="ゲームで出るダメージと合わない">原因を探す</button></li>
 </ol>
 <p>すべて合わせても違う場合は、このサイトの式やデータが実際と違う可能性があります。公式は計算式を公開しておらず、ゲームで確かめたのは一部だけです（<a href="../sources/">出典と注意</a>）。</p>

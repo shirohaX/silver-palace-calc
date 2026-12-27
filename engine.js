@@ -195,7 +195,7 @@
       const used = new Set();
       b.rev.add.forEach(([k, n]) => { if (k && !used.has(k) && !/Levels?$/.test(k)) { used.add(k); add(k, db.ench[k][n], '啓示（追記）'); } });
     }
-    if (b.enemy.env) add('atkPct', .2, '仮想実験の環境効果');
+    if (b.enemy.env) add('atkPct', .3, '長期課題の効果');
     Object.entries(b.man || {}).forEach(([k, v]) => v && add(k, FLAT.has(k) ? +v : v / 100, '手動補正'));
     const local = [], all = effects(b);
     const apply = (f, n) => {

@@ -3,8 +3,8 @@
   const E = SPE, $ = id => document.getElementById(id), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const COL = { fire: '#a82a1c', ice: '#1c6f8f', elec: '#3f4fb5', grav: '#5b2a86', rad: '#8a6100', pur: '#5d6672', cor: '#3f6a35' };
   const fmt = n => Math.round(n).toLocaleString('ja-JP'), SLOT = ['頭', '首飾り', 'サブ武器', 'アクセサリー'], KEY = 'sp-calc-v1';
-  const ENEMY = [['te', '仮想実験（Lv.75・防御950・全員攻撃力+20%）', { lv: 75, def: 950, abn: 100, env: true, res: {} }], ['b80', '標準ボス Lv.80（防御1000）', { lv: 80, def: 1000, abn: 100, env: false, res: {} }],
-    ['car', '「シンデレラ」車両（凍結弱点）', { lv: 75, def: 950, abn: 100, env: true, res: { fire: 0, ice: -20, elec: 0, grav: 0, rad: 0, pur: 0, cor: 0 } }], ['b110', '高難度 Lv.110（防御1300）', { lv: 110, def: 1300, abn: 100, env: false, res: {} }],
+  const ENEMY = [['te', '仮想実験 長期課題（Lv.75・防御950）', { lv: 75, def: 950, abn: 100, env: true, res: {} }], ['b80', '標準ボス Lv.80（防御1000）', { lv: 80, def: 1000, abn: 100, env: false, res: {} }],
+    ['car', '「シンデレラ」車両（凍結弱点）', { lv: 75, def: 950, abn: 100, env: false, res: { fire: 0, ice: -20, elec: 0, grav: 0, rad: 0, pur: 0, cor: 0 } }], ['b110', '高難度 Lv.110（防御1300）', { lv: 110, def: 1300, abn: 100, env: false, res: {} }],
     ['dum', '防御0・耐性0の的（検算用）', { lv: 80, def: 0, abn: 50, env: false, res: { fire: 0, ice: 0, elec: 0, grav: 0, rad: 0, pur: 0, cor: 0 } }], ['cus', '自分で入力', null]];
   const ENCH = Object.keys(SP.ench), SUP = /支援/, HEAL = /回復/;
 
@@ -32,7 +32,14 @@
     if (s.v < 4) toV4(s);
     if (s.v < 5) toV5(s);
     if (s.v < 6) toV6(s);
+    if (s.v < 7) toV7(s);
     return s;
+  }
+  /* 版7：仮想実験の環境効果を「攻撃力+20%」から長期課題の+30%へ（根拠は docs/DATA.md）。「シンデレラ」車両は仮想実験の敵ではないので外す。効果がオンだった「記録した値」は比べられなくなるので消す */
+  function toV7(s) {
+    const e = s.enemy;
+    if (!e || e.env) { s.pin = null; if (e && e.key === 'car') s.enemy = { ...e, env: false }; }
+    s.v = 7;
   }
   /* 版6：敵の共振耐性の初期値を50%から100%へ（根拠は docs/DATA.md）。50%のままなら直し、共振を含む「記録した値」は比べられなくなるので消す。検算用の的（dum）は変えない */
   function toV6(s) {
@@ -60,7 +67,7 @@
     });
     s.v = 4;
   }
-  const blank = () => ({ v: 6, cur: '1001', b: {}, enemy: { key: 'te', stun: false, loss: 100, st: 0, gauge: 2000, gv: 0, ...ENEMY[0][2], res: { ...ENEMY[0][2].res } }, allies: [{}, {}, {}], sel: '', combo: {}, pin: null, cmp: 'ench', filt: '' });
+  const blank = () => ({ v: 7, cur: '1001', b: {}, enemy: { key: 'te', stun: false, loss: 100, st: 0, gauge: 2000, gv: 0, ...ENEMY[0][2], res: { ...ENEMY[0][2].res } }, allies: [{}, {}, {}], sel: '', combo: {}, pin: null, cmp: 'ench', filt: '' });
   let st = blank(), undo = null, tool = '', sheet = false; /* sheet＝画面下のコンボ内訳を開いているか。  undo＝直前のリセット前の状態、tool＝リセット欄の表示（''・ask・done） */
   /* 全キャラの装備・啓示・追記・モーティヴと、味方の装備だけを初期値へ。レベルや心象深度、触媒は残す */
   function regear() {
@@ -174,14 +181,14 @@
         `<div class="slot"><h3>4部位をまとめて変更</h3>${sel('セット', 'all.suit', same || suit ? suitList : [['*', '部位ごとに設定中'], ...suitList], suit ?? (same ? g0.suit : '*'))}<div class="g">${sel('装備レベル', 'all.lv', [[70, 70], [60, 60], [40, 40], [20, 20]], g0.lv)}${sel('レア度', 'all.ra', [[5, '★5'], [4, '★4'], [3, '★3'], [2, '★2'], [1, '★1']], g0.ra)}${sel('装備の研究段階', 'all.ref', range(0, 5), g0.ref)}</div>${why(rc[0], E.SM, suit === rc[0])}</div>` +
         b.gear.map((g, i) => `<div class="slot"><h3>${SLOT[i]}<small>${E.gearStat(g, i).map(([k, v]) => E.statText(k, v)).join(' / ') || 'なし'}</small></h3><div class="g">${sel('セット', `gear.${i}.suit`, suitList, g.suit)}${sel('装備の研究段階', `gear.${i}.ref`, range(0, 5), g.ref)}</div></div>`).join('')) +
       sec('r', '啓示', r ? `${r.n}・研究${b.rev.st}` : 'なし', `${sel('啓示', 'rev.id', revList, b.rev.id)}<div class="g">${sel('レア度', 'rev.ra', [[5, '★5'], [4, '★4'], [3, '★3'], [2, '★2'], [1, '★1']], b.rev.ra)}${sel('研究段階', 'rev.st', range(0, 5), b.rev.st)}</div>${r ? `<p class="note">${E.statText(r.mk, r.mv[b.rev.ra])} / ${E.statText(r.sk, r.sv[b.rev.ra][b.rev.st])}</p>` : ''}${why(rc[1], E.RM, String(b.rev.id) === String(rc[1]))}` +
-        b.rev.add.map(([k, n], i) => `<div class="g" style="grid-template-columns:3fr 2fr">${sel(`追記 ${i + 1}`, `rev.add.${i}.0`, [['', 'なし'], ...ENCH.map(x => [x, E.statName(x) + (/Pct$/.test(x) ? '（%）' : /^flat/.test(x) ? '（実数）' : '')])], k)}${sel('段階', `rev.add.${i}.1`, k ? SP.ench[k].map((_, j) => [j, enchLabel(k, j).replace(/^\S+ /, '')]) : [[0, '—']], n)}</div>`).join('') + '<p class="note">同じ追記は1つだけ有効です。「4種のスキルレベル」と個別のスキルレベルは足し算で計算しますが、実機で重なるかは未確認です。</p>') +
+        b.rev.add.map(([k, n], i) => `<div class="g" style="grid-template-columns:3fr 2fr">${sel(`追記 ${i + 1}`, `rev.add.${i}.0`, [['', 'なし'], ...ENCH.map(x => [x, E.statName(x) + (/Pct$/.test(x) ? '（%）' : /^flat/.test(x) ? '（実数）' : '')])], k)}${sel('段階', `rev.add.${i}.1`, k ? SP.ench[k].map((_, j) => [j, enchLabel(k, j).replace(/^\S+ /, '')]) : [[0, '—']], n)}</div>`).join('') + '<p class="note">同じ追記は1つだけ有効です。「4種のスキルレベル」と個別のスキルレベルは、両方が足し算で効きます。</p>') +
       sec('c', '触媒', b.cats.filter(Boolean).map(k => E.KM.get(k)[1]).join('・') || 'なし', [0, 1, 2].map(i => sel(`触媒 ${i + 1}`, `cats.${i}`, [['', 'なし'], ...E.CAT.map(x => [x[0], `${x[1]}：${x[2].map(vText).join(' → ')}`])], b.cats[i])).join('') + '<p class="note">直接ダメージに関わる触媒だけを載せています。</p>') +
       sec('t', '味方3人', st.allies.filter(a => a.char).map(a => E.shortName(E.CM.get(a.char))).join('・') || 'なし', st.allies.map((a, i) => {
         const ac = a.char && E.CM.get(a.char), am = ac && E.MM.get(a.mot);
         return `<div class="slot"><h3>味方 ${i + 1}</h3><button class="mate${ac ? '' : ' none'}" data-pk="${i}" aria-haspopup="dialog">${ac ? face(ac.id) : '<i>＋</i>'}<span><b>${ac ? esc(E.shortName(ac)) : 'キャラクターを選ぶ'}</b>${ac ? `<small>${E.EL[ac.el]}・${ac.role}</small>` : ''}</span>${ac ? '<u>変更</u>' : ''}</button>${ac ? `<div class="g">${sel('心象深度', `al.${i}.con`, ROM.map((t, j) => [j, t]), a.con)}${sel('装備セット', `al.${i}.suit`, suitList, a.suit)}${sel('モーティヴ', `al.${i}.mot`, motList(ac.cl), a.mot)}${am ? sel('共感', `al.${i}.ref`, range(1, am.p.length), a.ref) : ''}${sel('啓示', `al.${i}.rev`, revList, a.rev)}${[0, 1, 2].map(j => sel(`触媒 ${j + 1}`, `al.${i}.cats.${j}`, mateCats, a.cats[j])).join('')}</div>` : ''}</div>`;
       }).join('') + '<p class="note">キャラクターを選ぶと、ゲームエイトのおすすめ装備が入ります。味方からは、チーム全体・敵に効く効果だけを取り込みます。触媒も、その効果を持つものだけを載せています。同じ装備セット、啓示、触媒の全体効果は重複しません。装着者側の条件（チャージ効率など）は満たしている前提です。</p>') +
       sec('fx', '発動中の効果', `${on} / ${cnt.length} 件`, `<div class="row"><button class="btn" data-allfx="1">すべて発動</button><button class="btn" data-allfx="0">すべて解除</button></div>${lack.length ? `<p class="note"><b>効果が未登録のため、計算に含まれていません：${esc([...new Set(lack)].join('、'))}</b></p>` : ''}<div>${own.map(fxRow).join('') || '<p class="note">条件付きの効果はありません。</p>'}</div>${al.length ? `<h3 style="font-size:17px">味方から</h3><div>${al.map(fxRow).join('')}</div>` : ''}<p class="note">初期状態は全効果が最大の「理想条件」です。実戦に合わせて外してください。</p>`) +
-      sec('e', '敵', `Lv.${st.enemy.lv}・防御${st.enemy.def}${st.enemy.stun ? '・ブレイク中' : ''}`, `${sel('プリセット', 'en.key', ENEMY.map(x => [x[0], x[1]]), st.enemy.key)}<div class="g">${inp('防御力', 'en.def', st.enemy.def)}${inp('共振耐性（%）', 'en.abn', st.enemy.abn)}${inp(`${E.EL[c.el]}耐性（%）`, 'en.res.' + c.el, st.enemy.res[c.el] ?? 10)}</div><div class="g">${sel('共振ゲージの大きさ', 'en.gauge', [[2000, 'ボス 2,000'], [1500, '精鋭 1,500'], [1000, '通常の敵 1,000'], [0, '自分で入力']], st.enemy.gauge ?? 2000)}${st.enemy.gauge === 0 ? inp('ゲージの大きさ', 'en.gv', st.enemy.gv || 2000, 1) : ''}</div>${chk('全員の攻撃力+20%（仮想実験の環境効果）', 'en.env', st.enemy.env)}${chk('ブレイク中（制圧ダメージの上乗せなし）', 'en.stun', st.enemy.stun)}<div class="g">${sel('防御損耗（致命攻撃に乗算）', 'en.loss', range(0, 10, i => `${100 + i * 5}%`).map(([i, t]) => [100 + i * 5, t]), st.enemy.loss)}${sel('ブレイク中の被ダメージ増', 'en.st', [[0, '0%（検証資料v3.1）'], [20, '20%（英語圏サイト）']], st.enemy.st)}</div><p class="note">共振ゲージの大きさは、コンボの共振の回数に使います。プリセットを替えても変わらないので、別に選んでください。</p><p class="note">ブレイク中の+20%は情報源で食い違います。詳しくは「出典と注意」へ。</p>`) +
+      sec('e', '敵', `Lv.${st.enemy.lv}・防御${st.enemy.def}${st.enemy.stun ? '・ブレイク中' : ''}`, `${sel('プリセット', 'en.key', ENEMY.map(x => [x[0], x[1]]), st.enemy.key)}<div class="g">${inp('防御力', 'en.def', st.enemy.def)}${inp('共振耐性（%）', 'en.abn', st.enemy.abn)}${inp(`${E.EL[c.el]}耐性（%）`, 'en.res.' + c.el, st.enemy.res[c.el] ?? 10)}</div><div class="g">${sel('共振ゲージの大きさ', 'en.gauge', [[2000, 'ボス 2,000'], [1500, '精鋭 1,500'], [1000, '通常の敵 1,000'], [0, '自分で入力']], st.enemy.gauge ?? 2000)}${st.enemy.gauge === 0 ? inp('ゲージの大きさ', 'en.gv', st.enemy.gv || 2000, 1) : ''}</div>${chk('攻撃力+30%（長期課題の最初の60秒）', 'en.env', st.enemy.env)}${chk('ブレイク中（制圧ダメージの上乗せなし）', 'en.stun', st.enemy.stun)}<div class="g">${sel('防御損耗（致命攻撃に乗算）', 'en.loss', range(0, 10, i => `${100 + i * 5}%`).map(([i, t]) => [100 + i * 5, t]), st.enemy.loss)}${sel('ブレイク中の被ダメージ増', 'en.st', [[0, '0%（検証資料v3.1）'], [20, '20%（英語圏サイト）']], st.enemy.st)}</div>${st.enemy.key === 'car' ? '<p class="note">車両の耐性は、資料で食い違います（凍結−20%・ほか0%と、すべて10%）。実機では確かめていません。</p>' : ''}<p class="note">攻撃力+30%は、仮想実験の長期課題で、戦闘開始から60秒間だけ効きます。ほかの敵や60秒を過ぎたあとは、オフにしてください。ブレインストーミングの効果は期間ごとに変わるため、入れていません。オフにして、ゲーム内の説明にある値を「手動補正」か敵の耐性に入れてください。</p><p class="note">共振ゲージの大きさは、コンボの共振の回数に使います。プリセットを替えても変わらないので、別に選んでください。</p><p class="note">ブレイク中の+20%は情報源で食い違います。詳しくは「出典と注意」へ。</p>`) +
       sec('x', '手動補正', Object.values(b.man).filter(Boolean).length ? '入力あり' : 'なし', `<div class="g">${['atkPct', 'flatAtk', 'critRate', 'critDmg', 'ampRate', 'ampMult', 'allDmg', 'el_' + c.el, 'deep', 'taken', 'defIgnore', 'pen_' + c.el, 'finalDmgPct', 'stunDmgBonus', 'resonanceEfficiency'].map(k => inp(E.statName(k) + (k === 'flatAtk' ? '（実数）' : '（%）'), 'man.' + k, b.man[k])).join('')}</div>`) +
       `<div class="row" style="margin:14px 0"><button class="btn" data-reset="1">このキャラをおすすめ構成に戻す</button></div>` +
       sec('z', 'まとめてリセット', '全キャラ・保存データ', (tool === 'ask' ? `<p style="margin:0"><b>保存データをすべて消しますか？</b> 全キャラの設定、味方、敵の設定が初期値に戻ります。</p><div class="row"><button class="btn on" data-tool="wipe">すべて消す</button><button class="btn" data-tool="no">やめる</button></div>` :
