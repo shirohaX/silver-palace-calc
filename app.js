@@ -212,6 +212,16 @@
   const defSel = R => { const g = /共振/.test(R.c.role) ? '@res' : null; if (g) return g; const t = /スキル/.test(R.c.role) ? 'skill' : 'ult'; return R.moves.filter(x => x.m.t === t).sort((a, b) => b.exp - a.exp)[0].m.id; };
   /* 結果欄のコンボ内訳。何種入れても高さが変わらないよう、大きい順に3種と残りの合計だけにする（全部は画面下の「内訳・増減」） */
   const brief = l => { l = l.slice().sort((a, b) => b[1] - a[1]); return l.length < 5 ? l : [...l.slice(0, 3), [`ほか${l.length - 3}種（下の「内訳・増減」に表示）`, l.slice(3).reduce((a, x) => a + x[1], 0)]]; };
+  /* ローテーション例（update.js の ROT）。prev＝例を入れる前のコンボ。押し間違いで消えないように、「前のコンボに戻す」で使う */
+  const FROM = { g: ['ゲームエイト', 'https://game8.jp/silverpalace/'], k: ['神ゲー攻略', 'https://kamigame.jp/silverpalace/page/', '.html'], m: ['Gamerch', 'https://gamerch.com/silverpalace/'], r: ['gameranbu', 'https://gameranbu.jp/silverpalace/'], y: ['解説動画', 'https://www.youtube.com/watch?v='] };
+  let prev = null;
+  const inUse = x => !byHand() && Object.keys(st.combo).length === Object.keys(x.k).length && Object.keys(x.k).every(i => st.combo[i] === x.k[i]);
+  function rotation() {
+    const r = SPX.rot[st.cur]; if (!r) return put($('rot'), '');
+    const any = r.l.some(inUse), src = r.s.split(' ').map(s => { const [n, u, e = ''] = FROM[s[0]]; return `<a href="${u}${s.slice(1)}${e}" target="_blank" rel="noopener">${n}</a>`; }).join('、');
+    put($('rot'), `<div class="rl ro"><p class="rh"><b>ローテーション例</b><span>1周分${r.w.some(t => t.includes('暫定値')) ? '・暫定値あり' : ''}</span></p>${r.l.map((x, i) => { const on = inUse(x); return `<div class="rx">${x.t ? `<p><b>${x.t}</b></p>` : ''}<p>${x.o}</p><div class="ra"><button class="btn${on ? ' on' : ''}" data-rot="${i}" aria-pressed="${on}">${on ? 'コンボに入っています' : 'この例をコンボに入れる'}</button>${on && prev && prev.cur === st.cur ? '<button class="btn" data-back="1">前のコンボに戻す</button>' : ''}</div></div>`; }).join('')}
+      <details data-k="rot"${opened.has('rot') ? ' open' : ''}><summary>回数の根拠と注意</summary><ul>${[...r.w, '攻略サイトや動画をもとに組んだ一例です。いちばん強い手順とは限りません。', '必殺技がすぐ撃てる状態から始めた1周です。ゲージが足りない周は、これより低くなります。', ...(r.l[0].o.includes('致命攻撃') ? ['致命攻撃は、常にブレイク中の敵に当てた値です。'] : []), ...(last.S.stunDmgBonus > 0 ? ['制圧ダメージの上乗せは、ブレイク前の敵にだけ乗ります。「敵」の欄で「ブレイク中（制圧ダメージの上乗せなし）」をオンにすると、合計は下がります。'] : []), '1周にかかる秒数は計算していないので、キャラどうしの強さは比べられません。'].map(t => `<li>${t}</li>`).join('')}</ul><p>出典：${src}</p></details></div>`);
+  }
   let last, noteOpen = false, bump = 0; /* noteOpen＝共振の「計算のしかたと注意」を開いているか、bump＝いま足した技で共振が何回増えたか */
   function render(panel) {
     const R = E.calc(full()); last = R;
@@ -232,6 +242,7 @@
       <button class="cbb" data-sheet="1" aria-expanded="${sheet}" aria-controls="cbs"><span class="tot">コンボ合計（技${cs.reduce((a, y) => a + (y.m.id === '@res' ? 0 : y.k), 0)}回）<b>${fmt(total)}</b></span><span class="tg">${sheet ? '閉じる' : '内訳・増減'}</span><span class="lw"><span class="dg${bump > 0 ? ' up' : ''}"><span>共振 ${tm(rn)}回</span>${hand ? '<small>自分で決めた回数</small>' : `${bar}<small>${bump > 0 ? `共振＋${bump}` : `次まで${100 - pct}%`}</small>`}</span><span class="ls">${cs.filter(y => y.m.id !== '@res').map(y => `<i>${esc(y.m.n)} ×${tm(y.k)}</i>`).join('')}</span></span></button>` :
       `<div><span id="dk">${esc(name)}</span><b id="dv">${fmt(v)}</b></div><a href="#hero">結果を見る</a>`);
     const cnt = (id, n, k) => `<td class="ct"><span class="${k ? 'on' : ''}"><button data-del="${id}" aria-label="${esc(n)}をコンボから1回減らす"${k ? '' : ' disabled'}>−</button><b>${tm(k || 0)}</b><button class="plus" data-add="${id}" aria-label="${esc(n)}をコンボに1回追加">＋</button></span></td>`;
+    rotation();
     let gr = ''; const rows = [];
     for (const y of R.moves) {
       if (y.m.t !== gr) { gr = y.m.t; rows.push(`<tr><th class="gr" colspan="3">${E.TY[gr]} Lv.${y.lv}</th><th class="gr num"></th></tr>`); }
@@ -385,7 +396,7 @@
   function show(sel) { if (st.sel !== '@combo') was = { cur: st.cur, sel: st.sel }; st.sel = sel || (was.cur === st.cur ? was.sel : ''); }
   /* 結果欄の高さが変わっても、押したボタン（画面下の帯なら技の一覧）を画面の同じ位置に保つ。続けて押したときの押し間違いを防ぐ（iPhoneはブラウザの自動補正がない） */
   function steady(t, f) {
-    const r = t.closest('tr[data-m]'), el = () => r ? $('moves').querySelector(`tr[data-m="${CSS.escape(r.dataset.m)}"]`) : $('moves'); /* 一覧は毎回作り直されるので、同じ技の行を探し直す */
+    const r = t.closest('tr[data-m]'), el = () => r ? $('moves').querySelector(`tr[data-m="${CSS.escape(r.dataset.m)}"]`) : t.closest('#rot') || $('moves'); /* 一覧は毎回作り直されるので、同じ技の行を探し直す */
     if (!r && $('hero').getBoundingClientRect().bottom > 0) return f();
     const root = document.documentElement, y = el().getBoundingClientRect().top; root.style.overflowAnchor = 'none'; f();
     if (el()) scrollBy({ top: el().getBoundingClientRect().top - y, behavior: 'instant' });
@@ -418,6 +429,12 @@
       if (Object.values(st.combo).some(Boolean)) show('@combo'); else if (st.sel === '@combo') show('');
       steady(t, () => render(0));
     }
+    else if (d.rot) { /* ローテーション例を入れる。いまのコンボは置き換える（例から例へ替えたときは、最初のコンボを覚えたままにする） */
+      const l = SPX.rot[st.cur].l; if (inUse(l[d.rot])) return;
+      if (!l.some(inUse)) prev = Object.values(st.combo).some(Boolean) ? { cur: st.cur, combo: st.combo } : null;
+      st.combo = { ...l[d.rot].k }; show('@combo'); steady(t, () => render(0));
+    }
+    else if (d.back) { st.combo = prev.combo; prev = null; steady(t, () => render(0)); }
     else if (d.auto) { delete st.combo['@res']; if (!Object.values(st.combo).some(Boolean) && st.sel === '@combo') show(''); steady(t, () => render(0)); }
     else if (d.sheet) { sheet = !sheet; render(0); }
     else if (d.clear) { st.combo = {}; if (st.sel === '@combo') show(''); steady(t, () => render(0)); }
