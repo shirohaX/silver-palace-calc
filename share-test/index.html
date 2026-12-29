@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>共有のテスト（白銀の城 ダメージ検証室）</title>
+<style>body{margin:0;padding:20px 16px;font:16px/1.7 sans-serif;background:#0b0e1c;color:#eef0fa;max-width:560px}h1{font-size:20px;margin:0 0 8px}p{margin:0 0 14px}button{display:block;width:100%;min-height:52px;margin:0 0 12px;font:700 17px sans-serif;border:0;border-radius:4px;background:#aab4ff;color:#0b0e1c}#s{min-height:1.7em;font-weight:700}canvas{display:block;width:140px;height:auto;border:1px solid #6a75ad}small{color:#b9c0dd}</style></head>
+<body><h1>共有のテスト</h1>
+<p>AとBを順に押し、それぞれXを選んでください。投稿画面に<b>画像</b>と<b>文</b>（リンクと #白銀の城）が両方入っているかを見ます。投稿はせずに閉じてください。</p>
+<button type="button" data-k="A">A を試す</button><button type="button" data-k="B">B を試す</button>
+<p id="s" role="status"></p><canvas width="1080" height="1350"></canvas>
+<p><small id="d"></small><br><small>非公式ファン作品です。ゲームの権利はElementaに帰属します。このページは、何も保存・送信しません。</small></p>
+<script>
+(async () => {
+  const say = t => { document.querySelector('#s').textContent = t; }, cv = document.querySelector('canvas'), x = cv.getContext('2d');
+  document.querySelector('#d').textContent = '端末：' + ((navigator.userAgent.match(/\(([^)]*)\)/) || [])[1] || '不明');
+  x.fillStyle = '#101632'; x.fillRect(0, 0, 1080, 1350); x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = '700 90px sans-serif'; x.fillText('共有のテスト画像', 540, 640); x.font = '40px sans-serif'; x.fillText('白銀の城 ダメージ検証室（非公式ファン作品）', 540, 740);
+  const blob = await new Promise(ok => cv.toBlob(ok, 'image/png')), files = [new File([blob], 'share-test.png', { type: 'image/png' })];
+  const url = 'https://shirohax.github.io/silver-palace-calc/', text = '共有のテストです\n#白銀の城';
+  const data = { A: { files, text: text + '\n' + url }, B: { files, text, url } }; /* A：リンクも文に入れる。B：リンクを別に渡す */
+  document.querySelectorAll('button').forEach(b => b.addEventListener('click', async () => {
+    const k = b.dataset.k; if (!navigator.canShare || !navigator.canShare(data[k])) return say(k + '：この端末では共有できません');
+    say(''); try { await navigator.share(data[k]); say(k + '：共有の画面を閉じました'); } catch (e) { say(k + '：' + (e.name === 'AbortError' ? '共有をやめました' : 'エラー ' + e.name)); }
+  }));
+})();
+</script></body></html>
