@@ -111,7 +111,7 @@
     put($('g-ans'), `${/支援|回復/.test(c.role) ? `<p class="msg"><b>${name}は${/回復/.test(c.role) ? '回復' : '支援'}役です。</b>ここで最大にするのは本人のダメージだけで、味方を強くする効果や回復量は入りません。</p>` : ''}<div>${card('mot', y)}${card('suit', y)}${card('rev', y)}
       <div class="sl" id="g-ench"><h3>啓示の追記</h3><ul class="add">${y.b.rev.add.filter(a => a[0]).map(([k, n]) => `<li>${A.enchLabel(k, n)}</li>`).join('')}</ul><p class="why">どれも最大の段階の値です</p></div>
       <div class="sl" id="g-cat"><h3>触媒</h3>${cats.map(k => `<p class="nm">${esc(E.KM.get(k)[1])}</p>${why(y, `cat_${k}_`)}`).join('') || `<p class="nm">なし</p><p class="why">${o.cat === 'find' ? 'ダメージが伸びる物がないか、味方の触媒でパワーを使い切っています' : '計算機で、触媒を選んでいません'}</p>`}</div></div>
-      <div class="row">${same ? '<a class="btn on" href="#calc">計算機で見る</a>' : '<button class="btn on" data-gb="wear">この装備を計算機に入れる</button>'}${back ? '<button class="btn" data-gb="undo">入れる前の装備に戻す</button>' : ''}</div>${same ? '<p class="note">計算機に、この装備と使う技が入っています。下の「数えなかった効果」は、計算機でもオフにしています。</p>' : ''}
+      <div class="row">${same ? '<a class="btn on" href="#calc">計算機で見る</a>' : '<button class="btn on" data-gb="wear">この装備を計算機に入れる</button>'}${back ? '<button class="btn" data-gb="undo">入れる前の装備に戻す</button>' : ''}<button class="btn" data-gb="card">画像で保存・共有</button></div>${same ? '<p class="note">計算機に、この装備と使う技が入っています。下の「数えなかった効果」は、計算機でもオフにしています。</p>' : ''}
       <div class="dts">${det('cmp', '<span>計算機に入っている装備と比べる</span>', () => { const a = B.score(s.b, s.combo, args()).v, r = s.b.rev, t = r.id ? B.score({ ...s.b, rev: { ...r, add: r.add.map(([k, n]) => [k, k ? SP.ench[k].length - 1 : n]) } }, s.combo, args()).v : a; return `<ul class="cl2"><li><span>計算機に入っている装備</span><b>${fmt(a)}</b></li>${t > a * 1.0005 ? `<li><span>その追記だけを最大にした場合</span><b>${fmt(t)}</b></li>` : ''}<li><span>上の装備</span><b>${fmt(y.v)}（${a ? plus(y.v / Math.max(a, t) - 1) : '―'}）</b></li></ul><p class="note">何も変えていなければ、計算機にはおすすめ装備が入っています。発動できない効果を外して比べるので、計算機の表示とは値が違うことがあります。％は、${t > a * 1.0005 ? '追記を最大にそろえた場合との差' : '計算機の装備との差'}です。</p>`; })}
       ${det('off', `<span>数えなかった効果</span><small>${off.length}件</small>`, () => `<ul class="fxs off">${off.map(x => line(x.f, 0, miss(y, x) || (x.by === 0 ? '数えない設定' : x.w ? `足りない物：${esc(x.w)}` : ''))).join('') || '<li>なし</li>'}</ul>`)}
       ${det('how', '<span>この計算の前提</span>', () => `<ul class="how2"><li>このサイトの計算結果です。計算機に最初から入っているおすすめ装備とは別のものです。</li><li>装備セット16種（部位ごとに別のセットも含む）、啓示29種、追記、${esc(c.cl)}のモーティヴ、触媒の組み合わせを調べます。装備と啓示のレベル、レア度、研究段階は、計算機の設定のままです。</li><li><b>見るのは技の回数だけで、順番と時間は見ません。</b>数えた効果は、使う技の全部に掛かるとみなします。効果が切れてから出す技があるときは、実際より大きくなります。</li><li><b>共振ダメージも入れて選びます。</b>回数は、使う技で溜まる量を、敵のゲージの大きさで割って出します。${name}が1人で溜めた場合の値です。同じ属性の味方が溜める分と、パリィで溜まる分は入りません（<a href="#rules-res">共振のしくみ</a>）。</li><li><b>味方の装備は探しません。</b>「味方」に出ている装備のまま計算します。最大にするのは${name}のダメージだけなので、味方の装備まで探すと、火力役の味方にも支援用の装備を付ける答えになるためです。</li><li>キャラ自身と味方の効果は、計算機の「発動中の効果」の設定を使います。</li><li>ローテーション例は、攻略サイトや動画をもとにした1周分です。根拠は、<a href="#calc-moves">計算機の「回数の根拠と注意」</a>にあります。</li><li>計算機の「何を変えると伸びるか」は、替える装備の効果がすべて発動した場合の比較です。ここの順位とは違うことがあります。</li></ul>`)}</div>`);
@@ -150,11 +150,12 @@
     else if (d.gm) { open[open.has('all-' + d.gm) ? 'delete' : 'add']('all-' + d.gm); draw(); }
     else if (d.gb === 'own') { if (s.ex < 0) return; own = s.id; A.combine(mine[s.id] || s.combo); }
     else if (d.gb === 'zero') { own = s.id; A.combine({}); }
+    else if (d.gb === 'card') window.SPCARD.open('gear'); /* card.js */
     else if (d.gb === 'auto') { o.fx = {}; save(); draw(); }
     else if (d.gb === 'free') { delete o.pin[s.id]; save(); draw(); }
     else if (d.gb === 'wear') { const y = shown.cur.best; undo = { id: s.id, was: pickOf(s.b), combo: s.raw, to: wearOf(y.b) }; if (flat(s.raw) !== flat(s.combo)) A.combine(s.combo); A.equip(pickOf(y.b)); }
     else if (d.gb === 'undo') { const u = undo; undo = null; A.equip(u.was); if (flat(u.combo) !== flat(s.raw)) A.combine(u.combo); }
   });
   addEventListener('sp-draw', draw); addEventListener('hashchange', draw); draw();
-  window.SPFIND = { get busy() { return !!job; }, get shown() { return shown; }, now }; /* テスト用 */
+  window.SPFIND = { get busy() { return !!job; }, get shown() { return shown; }, get opt() { return o; }, now }; /* card.js とテスト用 */
 })();

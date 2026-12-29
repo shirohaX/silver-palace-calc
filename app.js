@@ -247,7 +247,7 @@
     const z = st.sel === '@combo' ? { non: comboSum(R, 'non'), crit: comboSum(R, 'crit') } : st.sel === '@res' ? R.res : x;
     const pin = st.pin && st.pin.char === st.cur && st.pin.sel === st.sel ? st.pin.v : 0;
     $('hero').style.setProperty('--pt', art(st.cur));
-    $('hero').innerHTML = `<h2>${esc(E.shortName(R.c))}｜${esc(name)}</h2><div class="big">${fmt(v)}</div><div>期待値（会心の出方をならした平均）${pin ? `<br><b>記録した値 ${fmt(pin)} から ${v >= pin ? '+' : '−'}${Math.abs((v / pin - 1) * 100).toFixed(1)}%</b>` : ''}</div>${st.sel === '@combo' ? `<ul class="cl">${brief(cs.map(y => [`${y.m.n} ×${tm(y.k)}`, y.exp * y.k])).map(([n, d]) => `<li><span>${esc(n)}</span><b>${fmt(d)}</b></li>`).join('')}</ul>${rc ? `<p class="rn">共振は、${hand ? '自分で決めた回数' : '技で溜まるゲージから自動で出した平均の回数'}です。1人で溜めた場合の値で、味方と溜めるとずれます。</p>` : ''}` : ''}<dl><dt>非会心</dt><dt>会心${st.sel === '@res' ? '（最大）' : st.sel === '@combo' && rc ? '（共振は最大）' : ''}</dt><dt>攻撃力</dt><dd>${fmt(z.non)}</dd><dd>${fmt(z.crit)}</dd><dd>${fmt(Math.floor(R.S.atk))}</dd></dl><button data-pin="1">${pin ? '記録し直す' : 'この値を記録して比較'}</button>${pin ? ' <button data-pin="0">比較をやめる</button>' : ''}`;
+    $('hero').innerHTML = `<h2>${esc(E.shortName(R.c))}｜${esc(name)}</h2><div class="big">${fmt(v)}</div><div>期待値（会心の出方をならした平均）${pin ? `<br><b>記録した値 ${fmt(pin)} から ${v >= pin ? '+' : '−'}${Math.abs((v / pin - 1) * 100).toFixed(1)}%</b>` : ''}</div>${st.sel === '@combo' ? `<ul class="cl">${brief(cs.map(y => [`${y.m.n} ×${tm(y.k)}`, y.exp * y.k])).map(([n, d]) => `<li><span>${esc(n)}</span><b>${fmt(d)}</b></li>`).join('')}</ul>${rc ? `<p class="rn">共振は、${hand ? '自分で決めた回数' : '技で溜まるゲージから自動で出した平均の回数'}です。1人で溜めた場合の値で、味方と溜めるとずれます。</p>` : ''}` : ''}<dl><dt>非会心</dt><dt>会心${st.sel === '@res' ? '（最大）' : st.sel === '@combo' && rc ? '（共振は最大）' : ''}</dt><dt>攻撃力</dt><dd>${fmt(z.non)}</dd><dd>${fmt(z.crit)}</dd><dd>${fmt(Math.floor(R.S.atk))}</dd></dl><button data-pin="1">${pin ? '記録し直す' : 'この値を記録して比較'}</button>${pin ? ' <button data-pin="0">比較をやめる</button>' : ''} <button data-card="1">画像で保存・共有</button>`;
     const dock = $('dock'); dock.classList.toggle('cb', !!cs.length); document.body.classList.toggle('has-cb', !!cs.length);
     put(dock, cs.length ? `<div class="cbs" id="cbs"${sheet ? '' : ' hidden'}><ul>${cs.map(y => `<li><span>${esc(y.m.n)}<small>1回 ${fmt(y.exp)}${y.m.id === '@res' ? hand ? '・手入力' : '・自動' : ''}</small></span><b>${fmt(y.exp * y.k)}</b><span class="cnt">${y.m.id === '@res' && !hand ? `<b>${tm(y.k)}回</b>` : `<button data-del="${y.m.id}" aria-label="${esc(y.m.n)}を1回減らす">−</button><b>${tm(y.k)}回</b><button data-add="${y.m.id}" aria-label="${esc(y.m.n)}を1回増やす">＋</button>`}</span></li>`).join('')}</ul>
       <div class="acts"><button data-sel="${st.sel === '@combo' ? '' : '@combo'}">${st.sel === '@combo' ? '技ごとに戻す' : '結果欄も合計に'}</button><a href="#hero" data-close="1">結果を見る</a><a href="#gear" data-close="1">最適装備を探す</a><button data-clear="1">空にする</button></div></div>
@@ -430,6 +430,7 @@
       else tool = d.tool === 'ask' ? 'ask' : '';
       render(1);
     }
+    else if (d.card) window.SPCARD.open('calc'); /* card.js */
     else if (d.reset) { undo = null; tool = ''; delete st.b[st.cur]; st.sel = ''; render(1); }
     else if (d.pin) { st.pin = +d.pin ? { char: st.cur, sel: st.sel, v: metric(last) } : null; render(0); }
     else if (d.add || d.del || d.hand) { /* コンボを増減したら、結果欄もコンボの合計にする。空になったら、前に見ていた技へ戻す */
@@ -484,6 +485,6 @@
   if (hot && hot.snapshot) hot.snapshot(() => st);
   const start = d => { load(d && d.b ? d : null); render(1); dispatchEvent(new Event('sp-start')); };
   if (hot && hot.ready) hot.ready(start); else start(hot && hot.data);
-  window.SPA = { route, day, rec, locked, fmt, COL, put, face, art, setup, equip, take, combine, edit, ally, rearm, openPick, mateForm, catWarn, slots: SLOT, catHolder, vText, target, trial, rank, mix, enchLabel, enchIds: ENCHD, get last() { return last; }, get sel() { return st.sel; }, inCombo, comboSum, comboSize, byHand, tm };
+  window.SPA = { route, day, rec, locked, fmt, COL, put, face, art, medal, setup, equip, take, combine, edit, ally, rearm, openPick, mateForm, catWarn, slots: SLOT, catHolder, vText, target, trial, rank, mix, enchLabel, enchIds: ENCHD, get last() { return last; }, get sel() { return st.sel; }, inCombo, comboSum, comboSize, byHand, tm };
   route();
 })();
