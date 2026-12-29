@@ -119,9 +119,14 @@
   /* 触媒は、同じものを編成に1つだけ。ほかの人が付けているものを選ぶと、その人から外れる。パワーは1人に1・2・4と増え、編成の上限は14 */
   const catHolder = (k, skip) => { const i = st.allies.findIndex((a, j) => j !== skip && a.char && a.cats.includes(k)); return skip !== 'me' && me().cats.includes(k) ? E.shortName(E.CM.get(st.cur)) : i >= 0 ? E.shortName(E.CM.get(st.allies[i].char)) : ''; };
   const catList = (list, skip) => list.map(([k, t]) => { const w = k && catHolder(k, skip); return [k, w ? `${t}（${w}が装着中）` : t]; });
-  const catWarn = () => {
-    const l = [me().cats, ...st.allies.filter(a => a.char).map(a => a.cats)].map(c => c.filter(Boolean)), all = l.flat(), pow = l.reduce((a, c) => a + [0, 1, 3, 7][c.length], 0), dup = [...new Set(all.filter((k, i) => all.indexOf(k) !== i))];
+  const catWarn = (own = me().cats) => {
+    const l = [own, ...st.allies.filter(a => a.char).map(a => a.cats)].map(c => c.filter(Boolean)), all = l.flat(), pow = l.reduce((a, c) => a + [0, 1, 3, 7][c.length], 0), dup = [...new Set(all.filter((k, i) => all.indexOf(k) !== i))];
     return (dup.length ? `<p class="note"><b>${dup.map(k => E.KM.get(k)[1]).join('、')}が重なっています。同じ触媒は、1つの編成に1つだけ付けられます。</b></p>` : '') + (pow > 14 ? `<p class="note"><b>リアクターパワーが${pow}で、編成の上限の14を超えています。</b>1人に付けると、1個目から順に1・2・4を使います。</p>` : '');
+  };
+  /* 味方1人の装備の選択欄。計算機と「最適装備」で共通。mk(見出し, 欄の名前, 選択肢, 値) が欄を作る */
+  const mateForm = (a, i, mk) => {
+    const am = E.MM.get(a.mot);
+    return `<div class="g">${mk('心象深度', `al.${i}.con`, ROM.map((t, j) => [j, t]), a.con)}${mk('装備セット', `al.${i}.suit`, suitList, a.suit)}${mk('モーティヴ', `al.${i}.mot`, motList(E.CM.get(a.char).cl), a.mot)}${am ? mk('共感', `al.${i}.ref`, range(1, am.p.length), a.ref) : ''}${mk('啓示', `al.${i}.rev`, revList, a.rev)}${[0, 1, 2].map(j => mk(`触媒 ${j + 1}`, `al.${i}.cats.${j}`, catList(mateCats, i), a.cats[j])).join('')}</div>`;
   };
   const vText = f => Object.entries(f.v).map(([k, v]) => E.statText(k, v)).join('、') || '変換効果';
   const target = { self: '自分', team: '味方全体', allies: '自分以外の味方', target: '敵', sameall: '同属性', same: '同属性の味方', grav: '重力の味方', rad: '輝核の味方' };
@@ -178,7 +183,7 @@
     };
     const own = R.fxs.filter(f => !f.ally), al = R.fxs.filter(f => f.ally), skN = { basic: '通常攻撃', skill: 'スキル', ult: '必殺技', chain: '奇襲' };
     const real = t => E.skillLv(full(), t), bonus = ['basic', 'skill', 'ult', 'chain'].map(t => real(t) - b.sk[t]);
-    const rc = rec(st.cur), why = (id, map, cur) => `<p class="note">${id ? `ゲームエイトの最もおすすめ：${esc(map.get(String(id)).n)}${cur ? '' : '。いまは別のものを選択中'}` : 'ゲームエイトにおすすめの掲載がまだないため、初期値は空欄です。'}</p>`;
+    const rc = rec(st.cur), why = (id, map, cur) => `<p class="note">${id ? `おすすめ：${esc(map.get(String(id)).n)}${cur ? '' : '。いまは別のものを選択中'}` : 'おすすめがまだ決まっていないため、初期値は空欄です。'}</p>`;
     /* update.js に効果が書かれていないもの。黙って低い数値を出さない */
     const lack = [[SPX.char, st.cur, c.n], [SPX.suit, suit, suit && E.SM.get(suit).n], [SPX.rev, b.rev.id, r && r.n], ...st.allies.filter(a => a.char).flatMap(a => [[SPX.char, a.char, E.shortName(E.CM.get(a.char))], [SPX.suit, a.suit, a.suit && E.SM.get(a.suit).n], [SPX.rev, a.rev, a.rev && E.RM.get(String(a.rev)).n]])].filter(([t, id]) => id && !t[id]).map(x => x[2]);
     put($('inp'),
@@ -192,9 +197,9 @@
         b.rev.add.map(([k, n], i) => `<div class="g" style="grid-template-columns:3fr 2fr">${sel(`追記 ${i + 1}`, `rev.add.${i}.0`, [['', 'なし'], ...ENCH.map(x => [x, E.statName(x) + (/Pct$/.test(x) ? '（%）' : /^flat/.test(x) ? '（実数）' : '')])], k)}${sel('段階', `rev.add.${i}.1`, k ? SP.ench[k].map((_, j) => [j, enchLabel(k, j).replace(/^\S+ /, '')]) : [[0, '—']], n)}</div>`).join('') + '<p class="note">同じ追記は1つだけ有効です。「4種のスキルレベル」と個別のスキルレベルは、両方が足し算で効きます。</p>') +
       sec('c', '触媒', b.cats.filter(Boolean).map(k => E.KM.get(k)[1]).join('・') || 'なし', [0, 1, 2].map(i => sel(`触媒 ${i + 1}`, `cats.${i}`, [['', 'なし'], ...catList(E.CAT.map(x => [x[0], `${x[1]}：${x[2].map(vText).join(' → ')}`]), 'me')], b.cats[i])).join('') + catWarn() + '<p class="note">直接ダメージに関わる触媒だけを載せています。同じ触媒は、1つの編成に1つだけです。味方が付けているものを選ぶと、味方から外れます。</p>') +
       sec('t', '味方3人', st.allies.filter(a => a.char).map(a => E.shortName(E.CM.get(a.char))).join('・') || 'なし', st.allies.map((a, i) => {
-        const ac = a.char && E.CM.get(a.char), am = ac && E.MM.get(a.mot);
-        return `<div class="slot"><h3>味方 ${i + 1}</h3><button class="mate${ac ? '' : ' none'}" data-pk="${i}" aria-haspopup="dialog">${ac ? face(ac.id) : '<i>＋</i>'}<span><b>${ac ? esc(E.shortName(ac)) : 'キャラクターを選ぶ'}</b>${ac ? `<small>${E.EL[ac.el]}・${ac.role}</small>` : ''}</span>${ac ? '<u>変更</u>' : ''}</button>${ac ? `<div class="g">${sel('心象深度', `al.${i}.con`, ROM.map((t, j) => [j, t]), a.con)}${sel('装備セット', `al.${i}.suit`, suitList, a.suit)}${sel('モーティヴ', `al.${i}.mot`, motList(ac.cl), a.mot)}${am ? sel('共感', `al.${i}.ref`, range(1, am.p.length), a.ref) : ''}${sel('啓示', `al.${i}.rev`, revList, a.rev)}${[0, 1, 2].map(j => sel(`触媒 ${j + 1}`, `al.${i}.cats.${j}`, catList(mateCats, i), a.cats[j])).join('')}</div>` : ''}</div>`;
-      }).join('') + catWarn() + '<p class="note">キャラクターを選ぶと、ゲームエイトのおすすめ装備が入ります。味方からは、チーム全体・敵に効く効果だけを取り込みます。触媒も、その効果を持つものだけを載せています。同じ触媒は、1つの編成に1つだけです。ほかの人が付けているものを選ぶと、その人から外れます。同じ装備セットと啓示の全体効果は重複しません。装着者側の条件（チャージ効率など）は満たしている前提です。</p>') +
+        const ac = a.char && E.CM.get(a.char);
+        return `<div class="slot"><h3>味方 ${i + 1}</h3><button class="mate${ac ? '' : ' none'}" data-pk="${i}" aria-haspopup="dialog">${ac ? face(ac.id) : '<i>＋</i>'}<span><b>${ac ? esc(E.shortName(ac)) : 'キャラクターを選ぶ'}</b>${ac ? `<small>${E.EL[ac.el]}・${ac.role}</small>` : ''}</span>${ac ? '<u>変更</u>' : ''}</button>${ac ? mateForm(a, i, sel) : ''}</div>`;
+      }).join('') + catWarn() + '<p class="note">キャラクターを選ぶと、おすすめ装備が入ります。味方からは、チーム全体・敵に効く効果だけを取り込みます。触媒も、その効果を持つものだけを載せています。同じ触媒は、1つの編成に1つだけです。ほかの人が付けているものを選ぶと、その人から外れます。同じ装備セットと啓示の全体効果は重複しません。装着者側の条件（チャージ効率など）は満たしている前提です。</p>') +
       sec('fx', '発動中の効果', `${on} / ${cnt.length} 件`, `<div class="row"><button class="btn" data-allfx="1">すべて発動</button><button class="btn" data-allfx="0">すべて解除</button></div>${lack.length ? `<p class="note"><b>効果が未登録のため、計算に含まれていません：${esc([...new Set(lack)].join('、'))}</b></p>` : ''}<div>${own.map(fxRow).join('') || '<p class="note">条件付きの効果はありません。</p>'}</div>${al.length ? `<h3 style="font-size:17px">味方から</h3><div>${al.map(fxRow).join('')}</div>` : ''}<p class="note">初期状態は全効果が最大の「理想条件」です。実戦に合わせて外してください。</p>`) +
       sec('e', '敵', `Lv.${st.enemy.lv}・防御${st.enemy.def}${st.enemy.stun ? '・ブレイク中' : ''}`, `${sel('プリセット', 'en.key', ENEMY.map(x => [x[0], x[1]]), st.enemy.key)}<div class="g">${inp('防御力', 'en.def', st.enemy.def)}${inp('共振耐性（%）', 'en.abn', st.enemy.abn)}${inp(`${E.EL[c.el]}耐性（%）`, 'en.res.' + c.el, st.enemy.res[c.el] ?? 10)}</div><div class="g">${sel('共振ゲージの大きさ', 'en.gauge', [[2000, 'ボス 2,000'], [1500, '精鋭 1,500'], [1000, '通常の敵 1,000'], [0, '自分で入力']], st.enemy.gauge ?? 2000)}${st.enemy.gauge === 0 ? inp('ゲージの大きさ', 'en.gv', st.enemy.gv || 2000, 1) : ''}</div>${chk('攻撃力+30%（長期課題の最初の60秒）', 'en.env', st.enemy.env)}${chk('ブレイク中（制圧ダメージの上乗せなし）', 'en.stun', st.enemy.stun)}<div class="g">${sel('防御損耗（致命攻撃に乗算）', 'en.loss', range(0, 10, i => `${100 + i * 5}%`).map(([i, t]) => [100 + i * 5, t]), st.enemy.loss)}${sel('ブレイク中の被ダメージ増', 'en.st', [[0, '0%（検証資料v3.1）'], [20, '20%（英語圏サイト）']], st.enemy.st)}</div>${st.enemy.key === 'car' ? '<p class="note">車両の耐性は、資料で食い違います（凍結−20%・ほか0%と、すべて10%）。実機では確かめていません。</p>' : ''}<p class="note">攻撃力+30%は、仮想実験の長期課題で、戦闘開始から60秒間だけ効きます。ほかの敵や60秒を過ぎたあとは、オフにしてください。ブレインストーミングの効果は期間ごとに変わるため、入れていません。オフにして、ゲーム内の説明にある値を「手動補正」か敵の耐性に入れてください。</p><p class="note">共振ゲージの大きさは、コンボの共振の回数に使います。プリセットを替えても変わらないので、別に選んでください。</p><p class="note">ブレイク中の+20%は情報源で食い違います。詳しくは「出典と注意」へ。</p>`) +
       sec('x', '手動補正', Object.values(b.man).filter(Boolean).length ? '入力あり' : 'なし', `<div class="g">${['atkPct', 'flatAtk', 'critRate', 'critDmg', 'ampRate', 'ampMult', 'allDmg', 'el_' + c.el, 'deep', 'taken', 'defIgnore', 'pen_' + c.el, 'finalDmgPct', 'stunDmgBonus', 'resonanceEfficiency'].map(k => inp(E.statName(k) + (k === 'flatAtk' ? '（実数）' : '（%）'), 'man.' + k, b.man[k])).join('')}</div>`) +
@@ -221,14 +226,13 @@
   /* 結果欄のコンボ内訳。何種入れても高さが変わらないよう、大きい順に3種と残りの合計だけにする（全部は画面下の「内訳・増減」） */
   const brief = l => { l = l.slice().sort((a, b) => b[1] - a[1]); return l.length < 5 ? l : [...l.slice(0, 3), [`ほか${l.length - 3}種（下の「内訳・増減」に表示）`, l.slice(3).reduce((a, x) => a + x[1], 0)]]; };
   /* ローテーション例（update.js の ROT）。prev＝例を入れる前のコンボ。押し間違いで消えないように、「前のコンボに戻す」で使う */
-  const FROM = { g: ['ゲームエイト', 'https://game8.jp/silverpalace/'], k: ['神ゲー攻略', 'https://kamigame.jp/silverpalace/page/', '.html'], m: ['Gamerch', 'https://gamerch.com/silverpalace/'], r: ['gameranbu', 'https://gameranbu.jp/silverpalace/'], y: ['解説動画', 'https://www.youtube.com/watch?v='] };
   let prev = null;
   const inUse = x => !byHand() && Object.keys(st.combo).length === Object.keys(x.k).length && Object.keys(x.k).every(i => st.combo[i] === x.k[i]);
   function rotation() {
     const r = SPX.rot[st.cur]; if (!r) return put($('rot'), '');
-    const any = r.l.some(inUse), src = r.s.split(' ').map(s => { const [n, u, e = ''] = FROM[s[0]]; return `<a href="${u}${s.slice(1)}${e}" target="_blank" rel="noopener">${n}</a>`; }).join('、');
+    const any = r.l.some(inUse);
     put($('rot'), `<div class="rl ro"><p class="rh"><b>ローテーション例</b><span>1周分${r.w.some(t => t.includes('暫定値')) ? '・暫定値あり' : ''}</span></p>${r.l.map((x, i) => { const on = inUse(x); return `<div class="rx">${x.t ? `<p><b>${x.t}</b></p>` : ''}<p>${x.o}</p><div class="ra"><button class="btn${on ? ' on' : ''}" data-rot="${i}" aria-pressed="${on}">${on ? 'コンボに入っています' : 'この例をコンボに入れる'}</button>${on && prev && prev.cur === st.cur ? '<button class="btn" data-back="1">前のコンボに戻す</button>' : ''}</div></div>`; }).join('')}
-      <details data-k="rot"${opened.has('rot') ? ' open' : ''}><summary>回数の根拠と注意</summary><ul>${[...r.w, '攻略サイトや動画をもとに組んだ一例です。いちばん強い手順とは限りません。', '必殺技がすぐ撃てる状態から始めた1周です。ゲージが足りない周は、これより低くなります。', ...(r.l[0].o.includes('致命攻撃') ? ['致命攻撃は、常にブレイク中の敵に当てた値です。'] : []), ...(last.S.stunDmgBonus > 0 ? ['制圧ダメージの上乗せは、ブレイク前の敵にだけ乗ります。「敵」の欄で「ブレイク中（制圧ダメージの上乗せなし）」をオンにすると、合計は下がります。'] : []), '1周にかかる秒数は計算していないので、キャラどうしの強さは比べられません。'].map(t => `<li>${t}</li>`).join('')}</ul><p>出典：${src}</p></details></div>`);
+      <details data-k="rot"${opened.has('rot') ? ' open' : ''}><summary>回数の根拠と注意</summary><ul>${[...r.w, '攻略サイトや動画をもとに組んだ一例です。いちばん強い手順とは限りません。', '必殺技がすぐ撃てる状態から始めた1周です。ゲージが足りない周は、これより低くなります。', ...(r.l[0].o.includes('致命攻撃') ? ['致命攻撃は、常にブレイク中の敵に当てた値です。'] : []), ...(last.S.stunDmgBonus > 0 ? ['制圧ダメージの上乗せは、ブレイク前の敵にだけ乗ります。「敵」の欄で「ブレイク中（制圧ダメージの上乗せなし）」をオンにすると、合計は下がります。'] : []), '1周にかかる秒数は計算していないので、キャラどうしの強さは比べられません。'].map(t => `<li>${t}</li>`).join('')}</ul><p>参考にした動画と記事は、<a href="#sources-rot">出典</a>にあります。</p></details></div>`);
   }
   let last, noteOpen = false, bump = 0; /* noteOpen＝共振の「計算のしかたと注意」を開いているか、bump＝いま足した技で共振が何回増えたか */
   function render(panel) {
@@ -459,9 +463,11 @@
   const copy = x => JSON.parse(JSON.stringify(x));
   const setup = () => copy({ b: full(), combo: st.combo });
   function equip(o) { undo = null; tool = ''; Object.assign(me(), copy(o)); render(1); }
-  /* 「最適装備」のページからの操作。take＝キャラを替える、combine＝コンボを入れ替える、edit＝計算機の入力欄1つ（data-p の名前）を書き換える */
+  /* 「最適装備」のページからの操作。take＝キャラを替える、combine＝コンボを入れ替える、rearm＝味方3人の設定を入れ替える、edit＝計算機の入力欄1つ（data-p の名前）を書き換える */
   function take(id) { undo = null; tool = ''; pk = 'main'; choose(id); render(1); }
   function combine(k) { st.combo = copy(k); show(Object.values(st.combo).some(Boolean) ? '@combo' : ''); render(0); }
+  /* 味方3人の設定を入れ替える。計算するキャラが付けている触媒は、同じ物を2人に付けられないので外す */
+  function rearm(l) { undo = null; tool = ''; st.allies = copy(l).map(a => a.char ? { ...a, cats: a.cats.map(k => me().cats.includes(k) ? '' : k) } : a); render(1); }
   function edit(p, v) { undo = null; tool = ''; set(p, String(v), { dataset: {} }); render(1); }
   const PAGES = ['gear', 'calc', 'help', 'rules', 'data', 'sources']; /* 先頭が、最初に開くページ */
   function route() {
@@ -478,6 +484,6 @@
   if (hot && hot.snapshot) hot.snapshot(() => st);
   const start = d => { load(d && d.b ? d : null); render(1); dispatchEvent(new Event('sp-start')); };
   if (hot && hot.ready) hot.ready(start); else start(hot && hot.data);
-  window.SPA = { route, day, rec, locked, fmt, COL, put, face, art, setup, equip, take, combine, edit, openPick, slots: SLOT, catHolder, vText, target, trial, rank, mix, enchLabel, enchIds: ENCHD, get last() { return last; }, get sel() { return st.sel; }, inCombo, comboSum, comboSize, byHand, tm };
+  window.SPA = { route, day, rec, locked, fmt, COL, put, face, art, setup, equip, take, combine, edit, ally, rearm, openPick, mateForm, catWarn, slots: SLOT, catHolder, vText, target, trial, rank, mix, enchLabel, enchIds: ENCHD, get last() { return last; }, get sel() { return st.sel; }, inCombo, comboSum, comboSize, byHand, tm };
   route();
 })();
