@@ -28,8 +28,7 @@
     return { ...base(y.b, c), kind: 'gear', title: `${E.shortName(c)}の最適装備`, big: fmt(y.v), sub: `技${size}回${n > 0 ? `と共振${tm(n)}回` : ''}の合計ダメージ（期待値）`, mark: pin.length ? `1位の${(best * 100).toFixed(1)}%（${pin.map(x => SLOT[x]).join('・')}を固定）` : '調べた組み合わせの中で1位', addNote: '最大の段階',
       cond: [['技', k.map(([i, x]) => `${c.mv.find(m => m.id === i).n} ×${x}`)], ['味方', mates(s.b)], ['育成', levels(s.b)], ['敵', enemy(y.b, c.el)],
         ['設定', [o.mot === 'keep' && 'モーティヴは指定', o.cat === 'keep' && '触媒は指定', +o.ult && `必殺チャージ効率${Math.round(o.ult * 100)}%以上`, o.foe === '1' && 'パリィと回避は必ず成功', Object.keys(o.fx).length && '効果の数え方を変更', swap(s.b), man(s.b)].filter(Boolean)]],
-      note: `${/支援|回復/.test(c.role) ? '本人のダメージだけを最大にした結果です。' : ''}技の順番と効果の続く時間は見ていない、計算上の値です。`, url: SITE,
-      text: `${E.shortName(c)}の最適装備を計算しました\nモーティヴ：${y.mot ? E.MM.get(y.mot).n : 'なし'}\n装備：${y.suit ? E.SM.get(y.suit).n : '部位ごとに別のセット'}\n啓示：${E.RM.get(String(y.rev)).n}\n#白銀の城` };
+      note: `${/支援|回復/.test(c.role) ? '本人のダメージだけを最大にした結果です。' : ''}技の順番と効果の続く時間は見ていない、計算上の値です。`, url: SITE };
   }
   function calc() {
     const R = A.last, b = A.setup().b, c = R.c, sel = A.sel, all = sel === '@combo', x = sel === '@res' ? R.res : R.moves.find(y => y.m.id === sel), v = k => all ? A.comboSum(R, k) : x[k], cs = A.inCombo(R).map(y => [`${y.m.n} ×${tm(y.k)}`, y.exp * y.k]).sort((p, q) => q[1] - p[1]);
@@ -38,7 +37,7 @@
       trio: [['非会心', fmt(v('non'))], [`会心${sel === '@res' || all && cs.some(y => y[0].startsWith('共振「')) ? '（共振は最大）' : ''}`, fmt(v('crit'))]],
       rows: all ? cs.length > 6 ? [...cs.slice(0, 5), [`ほか${cs.length - 5}種`, cs.slice(5).reduce((a, y) => a + y[1], 0)]] : cs : [],
       cond: [['ステータス', [`攻撃力 ${fmt(Math.floor(R.S.atk))}`, `会心率 ${pc('critRate')}`, `会心ダメージ ${pc('critDmg')}`]], ['味方', mates(b)], ['育成', levels(b)], ['敵', enemy(b, c.el)], ['設定', [fx.length && `条件付きの効果 ${on}/${fx.length}件が発動中`, all && A.byHand() && '共振の回数は手入力', swap(b), man(b)].filter(Boolean)]],
-      note: '効果の続く時間は見ていない、計算上の値です。', url: `${SITE}#calc`, text: `${E.shortName(c)}「${all ? `コンボ合計（${A.comboSize(R)}）` : name}」のダメージを計算しました\n期待値：${fmt(v('exp'))}\n#白銀の城` };
+      note: '効果の続く時間は見ていない、計算上の値です。', url: `${SITE}#calc` };
   }
 
   /* ---- 描く ---- 同じ paint を、文字と高さを測るとき（draw＝false）と、本番の2回使う */
@@ -131,21 +130,20 @@
   box.innerHTML = '<div id="cdh"><h2 id="cdt">画像で保存・共有</h2><button class="btn" type="button" data-cx="1">閉じる</button></div><div id="cdb"></div>'; document.body.append(box);
   const body = box.lastElementChild; let now = null, url = '', turn = 0;
   const tell = t => { const p = body.querySelector('[role=status]'); if (p) p.textContent = t; };
-  /* iPhone・iPad は、文と画像を一緒に渡すと、画像を落とすアプリがある（WebKit の不具合 251500）。Xは両方入る（2026-12-30に実機で確認。リンクは url に分けず、文に入れる）。ほかのアプリのために「画像だけを共有」も出す */
-  const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), touch = matchMedia('(pointer:coarse)').matches;
+  const TAG = '#白銀の城', touch = matchMedia('(pointer:coarse)').matches;
   const able = d => { try { return !boxed && !!navigator.canShare && navigator.canShare(d); } catch (e) { return false; } };
   async function open(kind) {
     const m = kind === 'gear' ? gear() : calc(), id = ++turn; if (!m) return;
     now = null; body.innerHTML = '<p role="status">画像を作っています…</p>'; if (!box.open) box.showModal(); body.scrollTop = 0;
     try {
       const r = await make(m); if (id !== turn || !box.open) return;
-      const file = new File([r.blob], `silver-palace-${m.id}-${kind}.png`, { type: 'image/png' }), text = `${m.text}\n${m.url}`, data = { files: [file], text };
+      const file = new File([r.blob], `silver-palace-${m.id}-${kind}.png`, { type: 'image/png' }), data = { files: [file], text: `${TAG}\n${m.url}` }; /* リンクは url に分けず、文に入れる。分けると、iPhoneのXでは文が落ちる（2026-12-30に実機で確認） */
       const clip = !boxed && !!window.ClipboardItem && !!(navigator.clipboard && navigator.clipboard.write), share = able(data) && (touch || !clip), copy = clip && !share && !touch; /* PCの共有画面にはXがないことがあるので、PCではコピーを使う */
-      const post = `https://x.com/intent/tweet?text=${encodeURIComponent(m.text)}&url=${encodeURIComponent(m.url)}`;
+      const post = `https://x.com/intent/tweet?text=${encodeURIComponent(TAG)}&url=${encodeURIComponent(m.url)}`;
       if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(r.blob); now = { m, r, file, data, post };
       const x = t => `<a class="btn" href="${esc(post)}" target="_blank" rel="noopener">${t}</a>`;
-      body.innerHTML = `<div class="row">${share ? `<button class="btn on" type="button" data-cs="1">画像つきで共有（X${ios ? '' : 'やLINE'}へ）</button>${ios ? '<button class="btn" type="button" data-cs="img">画像だけを共有（LINEなど）</button>' : ''}` : ''}${copy ? '<button class="btn on" type="button" data-cc="x">画像をコピーしてXを開く</button>' : ''}${boxed ? '' : `<a class="btn${share || copy ? '' : ' on'}" href="${url}" download="${file.name}">画像を保存する</a>`}${copy ? '<button class="btn" type="button" data-cc="1">画像をコピーする</button>' : ''}${boxed ? x('Xに投稿（文とリンクだけ）') : share || copy ? '' : x('Xの投稿画面を開く')}</div>
-        <p class="note">${boxed ? '<b>画像を長押し（PCは右クリック）すると保存できます。</b>この画面では、保存と共有のボタンは使えません。公開サイトでは、画像つきで共有できます。' : share ? `<b>次の画面で${ios ? 'X' : 'XやLINE'}を選ぶと、画像・文・リンクが入ります。</b>${ios ? 'ほかのアプリで画像が付かないときは「画像だけを共有」を使ってください。' : ''}写真に保存するときは、画像の長押しでもできます。` : copy ? '<b>Xの投稿画面が開いたら、貼り付け（WindowsはCtrl+V、Macは⌘+V）で画像が付きます。</b>文とリンクは入力済みです。' : '<b>Xの投稿画面には画像が付かないので、保存した画像を付けてください。</b>保存のボタンが動かないときは、画像を長押し（PCは右クリック）してください。'}</p><p role="status"></p>
+      body.innerHTML = `<div class="row">${share ? '<button class="btn on" type="button" data-cs="1">画像を共有する</button>' : ''}${copy ? '<button class="btn on" type="button" data-cc="x">画像をコピーしてXを開く</button>' : ''}${boxed ? '' : `<a class="btn${share || copy ? '' : ' on'}" href="${url}" download="${file.name}">画像を保存する</a>`}${copy ? '<button class="btn" type="button" data-cc="1">画像をコピーする</button>' : ''}${boxed ? x('Xに投稿（画像なし）') : share || copy ? '' : x('Xの投稿画面を開く')}</div>
+        <p class="note">${boxed ? '<b>画像を長押し（PCは右クリック）すると保存できます。</b>この画面では、保存と共有のボタンは使えません。公開サイトでは使えます。' : share ? `<b>次の画面でXを選ぶと、画像、${TAG}、リンクが入ります。</b>画像が付かないアプリでは、画像を保存してから送ってください。画像の長押しでも保存できます。` : copy ? `<b>Xの投稿画面が開いたら、貼り付け（WindowsはCtrl+V、Macは⌘+V）で画像が付きます。</b>${TAG}とリンクは入力済みです。` : '<b>Xの投稿画面には画像が付かないので、保存した画像を付けてください。</b>保存のボタンが動かないときは、画像を長押し（PCは右クリック）してください。'}</p><p role="status"></p>
         <img src="${url}" width="${r.w}" height="${r.h}" alt="${esc([m.title, m.big, m.sub, ...m.gear.map(g => `${g[0]} ${g[1]}`), ...m.add].join('、'))}">`;
     } catch (e) { if (id === turn) tell('画像を作れませんでした。閉じて、もう一度押してください。'); throw e; }
   }
@@ -153,9 +151,9 @@
   box.addEventListener('click', async e => {
     if (e.target === box || e.target.closest('[data-cx]')) return box.close(); /* 枠の外を押したときも閉じる */
     if (!now) return;
-    const { r, data, post } = now, c = e.target.closest('[data-cc]'), s = e.target.closest('[data-cs]');
-    if (s) {
-      try { await navigator.share(s.dataset.cs === 'img' ? { files: data.files } : data); } catch (x) { if (x.name !== 'AbortError') tell('共有の画面を開けませんでした。画像を保存してから投稿してください。'); }
+    const { r, data, post } = now, c = e.target.closest('[data-cc]');
+    if (e.target.closest('[data-cs]')) {
+      try { await navigator.share(data); } catch (x) { if (x.name !== 'AbortError') tell('共有の画面を開けませんでした。画像を保存してから投稿してください。'); }
     } else if (c) {
       let ok = true; try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': r.blob })]); } catch (x) { ok = false; }
       tell(ok ? '画像をコピーしました。' : 'コピーできませんでした。画像を保存してください。'); if (c.dataset.cc !== 'x') return;
