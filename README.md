@@ -1,4 +1,4 @@
-# 白銀の城 ダメージ計算機（非公式）｜技ごとの会心・期待値を表示
+# 白銀の城 最適装備の検索とダメージ計算機（非公式）
 
 https://shirohax.github.io/silver-palace-calc/
 

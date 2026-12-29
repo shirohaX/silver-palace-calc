@@ -86,13 +86,13 @@
     const res = 1 + Math.max((s['pen_' + el] || 0) - (e.res[el] ?? 0), -1);
     const rr = Math.max(0, 1 + Math.round(((s.resonancePen || 0) - e.abn) * 5000) / 1e4);
     const st2 = e.stunned ? 1 + (e.stunTaken || 0) : 1, fd = Math.max(0, rate(s.finalDmgPct || 0)), out = ampOutcomes(s.ampRate, s.ampMult);
-    const o = { non: 0, crit: 0, exp: 0, n: RES[el].n, hits: hs.length, scale: 0, avg: out.reduce((a, [k, p]) => a + k * p, 0), rr };
+    const o = { non: 0, crit: 0, exp: 0, rows: [], n: RES[el].n, hits: hs.length, scale: 0, avg: out.reduce((a, [k, p]) => a + k * p, 0), rr };
     const top = Math.max(...out.filter(x => x[1] > 0).map(x => x[0]));
     for (const raw of hs) {
       const sc = t4(raw), cur = t4(t4(t4(t4(s.atk * sc) * m2) * m3) * res);
       const end = v => fin(t4(t4(t4(v * st2) * rr) * fd) + (s.finalFlat || 0));
       o.non += end(cur); o.crit += end(t4(cur * top)); o.scale += sc;
-      o.exp += Math.round(out.reduce((a, [k, p]) => a + p * end(t4(cur * k)), 0));
+      const x = Math.round(out.reduce((a, [k, p]) => a + p * end(t4(cur * k)), 0)); o.exp += x; o.rows.push(x);
     }
     return o;
   }
@@ -116,7 +116,7 @@
   const { char: CHAR, fix: FIX, mot: MOT, suit: SUIT, rev: REV, cat: CAT } = root.SPX, got = (t, id, ...a) => t[id] ? t[id](...a) : [];
   const db = root.SP, byId = a => new Map(a.map(x => [String(x.id ?? x.a), x]));
   const CM = byId(db.chars), MM = byId(db.mot), SM = byId(db.suits), RM = byId(db.rev), KM = new Map(CAT.map(c => [c[0], c]));
-  const conv = (x, i, id) => ({ id, s: x.s, c: cond(x), v: x.v[Math.min(i, x.v.length - 1)], m: x.m || 1, d: x.d, fixed: x.ev === 'always' || x.ev === 'beforeHit' && !x.tb || x.ev === 'battle' && x.s === 'team', only: x.ev === 'beforeHit' && (x.sk || x.id || x.ty) ? { k: x.sk, id: x.id, ty: x.ty } : undefined });
+  const conv = (x, i, id) => ({ id, x, s: x.s, c: cond(x), v: x.v[Math.min(i, x.v.length - 1)], m: x.m || 1, d: x.d, fixed: x.ev === 'always' || x.ev === 'beforeHit' && !x.tb || x.ev === 'battle' && x.s === 'team', only: x.ev === 'beforeHit' && (x.sk || x.id || x.ty) ? { k: x.sk, id: x.id, ty: x.ty } : undefined });
   function charFx(cid, C, passive, src) {
     const c = CM.get(cid), out = [], n = shortName(c);
     for (const f of got(CHAR, cid, C)) if (f.kit || passive) out.push({ ...f, id: `${src}${f.id}`, from: `${n}・${f.c0 ? '心象深度' + 'ⅠⅡⅢⅣⅤⅥ'[f.c0 - 1] : f.kit ? 'スキル効果' : 'パッシブ'}` });
@@ -141,11 +141,15 @@
   }
   function suitOf(b) { const s = b.gear.map(g => g.suit); return s[0] && s.every(x => x === s[0]) ? s[0] : null; }
 
+  /* 1人が持つ効果のすべて。味方だけに掛かるものも含む。x は自動変換の元（発動条件）。 */
+  function ownFx(b) {
+    const me = CM.get(b.char), own = [...charFx(b.char, b.con, b.passive, 'self_'), ...gearFx({ mot: b.mot.id, ref: b.mot.ref, suit: suitOf(b), rev: b.rev.id }, 'my_', '', me.el)];
+    b.cats.forEach(k => KM.has(k) && KM.get(k)[2].forEach(f => own.push({ ...f, id: `cat_${k}_${f.id}`, key: `cat${k}${f.id}`, from: `触媒「${KM.get(k)[1]}」` })));
+    return own;
+  }
   function effects(b) {
     const me = CM.get(b.char), list = [];
-    const own = [...charFx(b.char, b.con, b.passive, 'self_'), ...gearFx({ mot: b.mot.id, ref: b.mot.ref, suit: suitOf(b), rev: b.rev.id }, 'my_', '', me.el)];
-    b.cats.forEach(k => KM.has(k) && KM.get(k)[2].forEach(f => own.push({ ...f, id: `cat_${k}_${f.id}`, key: `cat${k}${f.id}`, from: `触媒「${KM.get(k)[1]}」` })));
-    own.forEach(f => { if (f.s !== 'allies' && f.s !== 'same' && !(f.s === 'grav' && me.el !== 'grav') && !(f.s === 'rad' && me.el !== 'rad')) list.push(f); });
+    ownFx(b).forEach(f => { if (f.s !== 'allies' && f.s !== 'same' && !(f.s === 'grav' && me.el !== 'grav') && !(f.s === 'rad' && me.el !== 'rad')) list.push(f); });
     b.allies.forEach((a, i) => {
       if (!a.char) return;
       const c = CM.get(a.char), who = shortName(c) + 'の';
@@ -177,8 +181,8 @@
   const growth = (t, key) => { const [l, bs] = String(key).split('b'), o = t[l]; return o[bs] || o[Object.keys(o).pop()]; };
   const levelKeys = t => Object.entries(t).flatMap(([l, o]) => Object.keys(o).map((b, i, a) => [l + 'b' + b, l + (a.length > 1 ? (i ? '（突破後）' : '（突破前）') : '')])).reverse();
 
-  /* ---- ステータス集計 ---- */
-  function build(b) {
+  /* ---- ステータス集計 ---- all＝計算に入れる効果の一覧。省けば、設定から集めた全部。編成の計算は、その時刻に有効なものだけを渡す */
+  function build(b, all = effects(b)) {
     const c = CM.get(b.char), lv = parseInt(b.lv, 10), S = {}, src = {};
     const add = (k, v, from) => { if (!v) return; S[k] = (S[k] || 0) + v; (src[k] ||= []).push([from, v]); };
     const [gh, ga, gd] = growth(db.cg, b.lv), m = MM.get(b.mot.id), mg = m && growth(db.mg, b.mot.lv);
@@ -197,7 +201,7 @@
     }
     if (b.enemy.env) add('atkPct', .3, '長期課題の効果');
     Object.entries(b.man || {}).forEach(([k, v]) => v && add(k, FLAT.has(k) ? +v : v / 100, '手動補正'));
-    const local = [], all = effects(b);
+    const local = [];
     const apply = (f, n) => {
       if (!n) return;
       const v = f.v;
@@ -260,5 +264,5 @@
     const moves = B.c.mv.filter(m => m.id !== 'lightning' || cs).map(m => ({ m, ...moveDamage(b, B, m, e) }));
     return { ...B, e, moves, res: resonance(B.c.el, B.S, e, b.char === '1008' && b.passive ? 2 : 0) };
   }
-  root.SPE = { EL, TY, LV, STAT, FLAT, statName, statText, num, t4, hit, defRatio, ampOutcomes, resonance, gaugeRate, RES, RESNOTE, effects, stackOf, build, calc, enemyOf, moveDamage, breakdown, skillLv, suitOf, gearStat, levelKeys, CM, MM, SM, RM, CAT, KM, shortName, RESV, SUIT, REV };
+  root.SPE = { EL, TY, LV, STAT, FLAT, statName, statText, num, t4, hit, defRatio, ampOutcomes, resonance, gaugeRate, RES, RESNOTE, effects, ownFx, stackOf, build, calc, enemyOf, moveDamage, breakdown, skillLv, suitOf, gearStat, levelKeys, CM, MM, SM, RM, CAT, KM, shortName, RESV, SUIT, REV };
 })(typeof window === 'undefined' ? globalThis : window);

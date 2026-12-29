@@ -112,6 +112,43 @@
     ['sb', '輝朝星', [fx('a', 'team', '星屑12での彗星衝突時', { allDmg: .03 }, { d: 50 })]], ['as', '金川砂', [fx('a', 'team', '雷撃の発動時', { allDmg: .03 }, { d: 50 })]], ['rh', '薔薇輝', [fx('a', 'team', '炎爆の発動時', { allDmg: .03 }, { d: 50 })]],
   ];
 
+  /* ---- 2の2. 「最適装備」（best.js）で、装備の効果を数える条件 ----
+     コンボに入れた技だけで発動できるかを判定する。装備・啓示・触媒と、MOT に手で書いたモーティヴの効果は、下の WHEN に1件ずつ書く（自動変換のモーティヴは、元の発動条件 x をそのまま使う）。
+     鍵は、engine.js の gearFx が付ける名前から my_ を除いたもの。値は [溜まる数を返す関数, 必要な物の名前]。効果の上限（m）を超えた分は切り捨てる。常に有効な効果（fixed・count）は書かなくてよい。
+     c の中身　cast(種類) 発動した回数、hit(種類) 当たった回数（種類を省くと全部）、foe パリィや回避を好きなだけ成功させる設定なら Infinity（しなければ、コンボの中の「パリィ後」「回避後」の技の数）、
+     　　　　　heal・shield 本人が回復・シールドの技を使う回数、mate(種類) その行動ができる味方の数、stam スタミナを使う回数、suit 装備セット、has(触媒) 編成の誰かが付けているか、S 最終ステータス
+     3つ目の項目　need は計算機にない追加の条件 [ステータス, 値]。late: 1 は、最終ステータスで数が決まるもの（探す間は上限とみなし、最後に数え直す）。say は、数えた理由（画面に出す） */
+  const ch = [c => c.cast('chain'), '奇襲'], ul = [c => c.cast('ult'), '必殺技'], sk = [c => c.cast('skill'), 'スキル'], he = [c => c.heal, '本人が回復する技'], sh = [c => c.shield, '本人がシールドを付ける技'];
+  const two = (c, a, n) => c.cast(a) ? n : 0; /* a を出していれば n */
+  const WHEN = {
+    s1a: ch, s1b: ch, s3a: ch, s3b: [c => two(c, 'chain', c.shield + c.mate('shield')), '奇襲と、シールドを付けるキャラ'], s4a: ch, s5a: he, s5b: ul, s7a: [c => c.hit(), '攻撃'], s8a: sk,
+    s9a: [c => c.hit('skill') / 9, 'スキル9ヒット'], s10a: [c => c.hit('skill') + c.foe('dodge') * 3, 'スキルの命中か、回避の成功'], s12a: ch, s13a: ul, s14a: [c => c.shield && c.hit(), '本人がシールドを付ける技'], s15a: ul, /* s16a は、装着者以外の同属性の味方だけに掛かるので、本人の計算に出ない */
+    r9011a: ul, r9041a: he, r9051a: ch, r9081a: he, r9091a: [c => c.hit('skill'), 'スキルの命中'], r9101a: [c => c.hit('ult'), '必殺技'], r9121a: ch, r9121b: sh, r9131a: [c => c.stam, 'スタミナの消費'],
+    r9141a: [c => two(c, 'charge', c.hit('skill')), 'チャージ攻撃とスキル'], r9151a: [c => Math.floor(c.S.atk / 100), '攻撃力100', { late: 1 }], r9171a: ul, r9181a: sk, r9191a: ch, r9191b: [c => c.cast('skill') / 3, 'スキル3回'],
+    r9191c: [c => two(c, 'ult', two(c, 'chain', 1) + Math.min(2, Math.floor(c.cast('skill') / 3))), '必殺技と、奇襲かスキル3回'], r9201a: [c => two(c, 'chain', c.hit('charge')), '奇襲とチャージ攻撃'],
+    r9211a: [c => c.suit === '2' ? Math.floor(c.S.hp / 833) : 0, '【雷霆の怒り】（奉仕と保護を付け、共振会心50%以上）。HPを失う量は、コンボから分からない', { late: 1, need: ['ampRate', .5], say: '【雷霆の怒り】の間は、失ったHPではなく最大HPで数える' }],
+    r9221a: [c => c.hit('basic') / 5 + c.foe('dodge') + c.foe('parry'), '通常攻撃5ヒットか、回避・パリィの成功'], r9231a: [c => c.cast('basic') + c.cast('skill'), '通常攻撃かスキル'], r9231b: [c => (c.cast('basic') + c.cast('skill')) / 5, '通常攻撃とスキルを、合わせて5回'],
+    r9241a: sh, r9251a: ul, r9261a: ul, r9271a: ul, r9281a: ch, r9281b: [c => c.heal + 5 * c.mate('heal'), '回復する技'], r9291a: [c => c.hit() && c.cast('skill') + c.cast('chain') + c.cast('ult'), 'スキル・奇襲・必殺技'],
+    r9301a: [() => 0, '控えにいる間の攻撃（コンボから分からない）'],
+    mx12053001: [c => c.cast('ult') ? 1 : c.cast('basic') / 10, '必殺技か、通常攻撃10回'], mx12053002: [c => two(c, 'ult', c.hit()), '必殺技'], mx12051002: ch, mx12051003: [c => two(c, 'chain', 4), '奇襲'], mx12044005: [c => c.hit('skill') / 20, 'スキル20ヒット'],
+    mx12042008: ch, mx12041002: [() => 1, ''], mx12035002: [() => 1, ''], mx12045004: ch, m12053001_0: [c => c.cast('basic') + 10 * c.cast('ult'), '通常攻撃か必殺技'],
+    cat_w_a: [c => two(c, 'chain', 10), '奇襲'], cat_ur_a: ch, cat_ls_a: ch, cat_ls_b: [() => 0, 'スキル8回のあとの切り替わり（回数だけでは決まらない）'], cat_hx_a: ch, cat_na_a: ch, cat_te_a: [c => two(c, 'chain', c.hit('skill')), '奇襲とスキルの命中'], cat_ns_a: ch,
+    cat_bl_a: [c => two(c, 'chain', c.foe('parry') / 6), '奇襲と、パリィの成功6回'], cat_gl_a: [c => two(c, 'chain', c.foe('dodge') / 6), '奇襲と、回避の成功6回'],
+    cat_gt_a: [() => 0, '奇襲から12秒あと（コンボの技に掛かるか、回数だけでは決まらない）'], cat_tm_a: [() => 0, '通常攻撃を16秒以上当て続けること（回数だけでは決まらない）'], cat_bs_a: [c => two(c, 'chain', (c.foe('parry') + c.foe('dodge')) / 8), '奇襲と、パリィか回避の成功8回'],
+    cat_sb_a: [c => two(c, 'chain', c.has('gt')), '奇襲と、金黄玉を付けたキャラ'], cat_as_a: [() => 0, '雷撃の発動（回数だけでは決まらない）'], cat_rh_a: [c => two(c, 'chain', c.has('bs') && (c.foe('parry') + c.foe('dodge')) / 8), '奇襲と、異火塩を付けたキャラの炎爆'],
+  };
+  /* 技の印。tools/kit.js（20人の仕様）から作った。`npm run check` が、ずれていないかを確かめる
+     dash 回避のあとに出る技、dodge 回避の成功のあと、parry パリィのあと、taken 攻撃を受けたあと、add 単独では出せない追加ヒット（発動の回数に数えない）、sub 構えている間に撃つ弾（同じく数えない）、
+     heal・shield 回復・シールドの技、stam スタミナを使う回数 { 技: 回数 } */
+  const TAG = {
+    dash: '10011001_BasicAttack 10021001_BasicAttack 15011001_BasicAttack 15021001_BasicAttack 15051001_BasicAttack 15031001_BasicAttack 15091101_BasicAttack 15071001_BasicAttack 10041001_BasicAttack 10031001_BasicAttack 10061001_BasicAttack 10071001_BasicAttack 10051001_BasicAttack 10091001_BasicAttack 10161001_BasicAttack 10081001_BasicAttack 10111001_BasicAttack 10101001_BasicAttack 10131001_BasicAttack 1014100101_BasicAttack'.split(' '),
+    dodge: '10011091_BasicAttack 10021091_BasicAttack perfect_dodge 15096301_BasicAttack 15071061_BasicAttack 10111042_BasicAttack 10102022_BasicAttack 10132004_BasicAttack 1014200101_BasicAttack'.split(' '),
+    parry: '10011003_BasicAttack 10021003_BasicAttack 15051003_BasicAttack 15091201_BasicAttack 15071081_BasicAttack 10041002_BasicAttack 10032021_BasicAttack 10061003_BasicAttack 10076301_BasicAttack 10051004_BasicAttack 10111032_BasicAttack 10102021_BasicAttack 10132003_BasicAttack 1014200201_BasicAttack'.split(' '),
+    taken: ['counter', 'operation'], add: ['quench', 'sweet', 'lightning', 'warmup', 'firefly', 'chainsaw'],
+    sub: '15094001_shot_SelfSkill 15094001_heavy_SelfSkill 1014400101_shot_SelfSkill 1014400101_burst_SelfSkill 1014400101_exit_SelfSkill'.split(' '),
+    heal: ['10032011_SelfSkill', '1014400201_release_SelfSkill'], shield: ['15022011_SelfSkill', '15022012_SelfSkill', '1014400201_release_SelfSkill'], stam: { '10114001_SelfSkill': 6, '10114001_cancel_SelfSkill': 1 },
+  };
+
   /* ---- 3. ローテーション例 ----
      1周で使う技と回数。計算機の「ローテーション例」の欄と、ボタンで入る回数に使う。根拠と経緯は docs/ROTATIONS.md（回数を変えたら両方を直す）。
      s 出典（g ゲームエイトの記事番号、k 神ゲー攻略、m Gamerch、r gameranbu、y YouTube）、w 回数の根拠と注意（決め手のない回数には「暫定値」と書く）、
@@ -186,11 +223,12 @@
      使う人に関わる変化だけを、画面の言葉で書く（文書やテストだけの変更は書かない）。計算結果が変わるときは、どのキャラ・技・装備の値が変わるかを書く。
      「出典と注意」の一覧と、計算機のいちばん下の「最終更新」に出る。一覧は新しい3回分だけを出し、残りは自動で折りたたむので、古い行は消さない。 */
   const LOG = [
+    ['2026-12-30', ['最初に開くページを「最適装備」にしました。キャラを選ぶと、ダメージがいちばん大きくなる装備の組み合わせと、持っていないときの代わりが出ます。', 'ティンズリーの必殺技と、触媒の選び方の誤りを直しました。', 'ティンズリーの必殺技に、弱点撃破3と9のときの行を追加しました。ほかの値は変わりません。', '同じ触媒を、1つの編成の2人に付けられないようにしました。ほかのキャラが付けている触媒を選ぶと、そのキャラから外れます。リアクターパワーの合計が編成の上限の14を超えたときも知らせます。']],
     ['2026-12-28', ['「ローテーション例」の探偵2人の注意書きを直しました。弾丸は奇襲で満タンになるので、前の周からの持ち越しは必要ありません。', '「ローテーション例」のシンデレラの見出しを、必殺技の前に撃っておく掃射の回数が分かる書き方に直しました。技の回数とダメージは変わりません。']],
     ['2026-12-27', ['「技ごとのダメージ」に「ローテーション例」を追加しました。1周分の技を、ボタン1つでコンボに入れられます。グシアとティンズリーの一部の回数は暫定値です。', '仮想実験の「全員の攻撃力+20%」を、長期課題の「攻撃力+30%（戦闘開始から60秒間）」に直しました。最初に選ばれている敵なので、致命攻撃を除くダメージが約3〜5%上がります（致命攻撃は約1%以下）。60秒を過ぎたあとは「敵」の欄でオフにしてください。', '「シンデレラ」車両から、仮想実験の効果を外しました。この敵では、致命攻撃を除くダメージが約7〜11%下がります。', '保存した設定も同じように変わります。この効果がオンのときに「記録した値」は、比べられなくなるため消えます。', '「シンデレラ」車両の耐性が資料で食い違うことを、「注意が必要なこと」に載せました。', '敵の「共振耐性」の初期値を、50%から100%に直しました。共振のダメージが約3分の2に下がります。直接攻撃と致命攻撃は変わりません。', '保存した設定の共振耐性も、50%のままなら100%に変わります。自分で50%と入れていた場合は、「敵」の欄で入れ直してください。', '「仕様」の「共振耐性」の説明と、出典を直しました。']],
     ['2026-12-26', ['コンボの共振の回数を、技で溜まるゲージの量から自動で計算するようにしました。技の一覧の上と画面の下に、ゲージの溜まり具合を出します。手で入れることもできます。前に手で入れた回数は、そのまま残ります。', '「仕様」の「共振」に、共振ゲージの必要量と溜まり方をまとめました。', '敵の欄に「共振ゲージの大きさ」を、手動補正に「共振効率」を追加しました。', '共振を手で入れていなかったコンボは、共振のぶん合計が増えます。']],
     ['2026-12-25', ['サイトを公開しました。ゲームのデータはVer.1.0.0.25です。', '更新履歴の欄を追加しました。', 'お問い合わせ先（X）を追加しました。', '共振のダメージを、コンボに回数で足せるようにしました。注意事項も載せています。']],
   ];
 
-  root.SPX = { log: LOG, soon: SOON, char: CHAR, fix: FIX, mot: MOT, suit: SUIT, rev: REV, cat: CAT, rot: ROT };
+  root.SPX = { log: LOG, soon: SOON, char: CHAR, fix: FIX, mot: MOT, suit: SUIT, rev: REV, cat: CAT, rot: ROT, when: WHEN, tag: TAG };
 })(typeof window === 'undefined' ? globalThis : window);
