@@ -1,4 +1,4 @@
-/* 「質問」ボタンと自動応答。AIも通信も使わない。質問を言葉の一致で型に分け、engine.js の計算結果と画面・「仕様」・「データ」の文章から答えを組み立てる。
+/* 「質問」ボタンと自動応答。AIも通信も使わない。質問を言葉の一致で型に分け、engine.js の計算結果と画面・「仕様」・「検索」の文章から答えを組み立てる。
    項目名・値・説明文は画面から毎回読み取るので、キャラや設定欄が増えてもここを直さなくてよい。
    答え方を足すときは TOPICS に1行足す（t＝候補に出す質問文、re＝当てはまる言葉、a＝答え。答えが空なら次の型を試す）。 */
 (function () {
@@ -31,9 +31,9 @@
   /* 答えの [[印]] が指す場所の名前。ない場所なら空 */
   function place(k) {
     const d = secOf(k); if (d) return secName(d);
-    if (OUT[k]) return OUT[k]; if (k === 'help') return '使い方'; if (k === 'rules') return '仕様'; if (k === 'sources') return '出典と注意'; if (k === 'sources-contact') return 'お問い合わせ';
-    const a = /^(rules|data)-[a-z]+$/.test(k) && document.querySelector(`.toc a[href="#${k}"]`);
-    return a ? `${k[0] === 'r' ? '仕様' : 'データ'}「${a.textContent}」` : '';
+    if (OUT[k]) return OUT[k]; if (k === 'help') return '使い方'; if (k === 'data') return '検索'; if (/^data-/.test(k)) return window.SPITEM.KIND[k.slice(5)] ? `検索「${window.SPITEM.KIND[k.slice(5)]}」` : ''; if (k === 'rules') return '仕様'; if (k === 'sources') return '出典と注意'; if (k === 'sources-contact') return 'お問い合わせ';
+    const a = /^rules-[a-z]+$/.test(k) && document.querySelector(`.toc a[href="#${k}"]`);
+    return a ? `仕様「${a.textContent}」` : '';
   }
 
   /* ---- 試算 ---- 画面と保存データは変えない（app.js の trial） */
@@ -109,7 +109,7 @@
     const val = (k, v) => E.FLAT.has(k) ? E.num(v, 1) : pc(v, 1);
     const l = bad.map(f => { if (f.mis) return `- ${A.vText(f)}（${f.from}）：装着者が${E.EL[f.mis]}属性でないため無効`; const [k, v, over] = f.need; return `- ${A.vText(f)}（${f.from}）：${E.statName(k)}${val(k, v)}${over ? '超' : '以上'}が必要。いまは${val(k, R.S[k] || 0)}`; });
     const no = secOf('fx').querySelector('p.note b'); /* 「効果が未登録のため…」の行 */
-    return `**${bad.length ? `条件を満たさず、計算に入っていない効果が${bad.length}件あります。` : '条件を満たしていない効果はありません。'}**\n${l.join('\n')}${off.length ? `\nオフになっている効果：\n${off.slice(0, 6).map(f => `- ${A.vText(f)}（${f.from}）`).join('\n')}` : ''}${no ? `\n${no.textContent}` : ''}\nほかに、対象の技が違う効果（スキルダメージなど）は、ほかの技の値を変えません。「データ」にない効果は「手動補正」で足せます。\n[[fx]] [[stats]] [[x]]`;
+    return `**${bad.length ? `条件を満たさず、計算に入っていない効果が${bad.length}件あります。` : '条件を満たしていない効果はありません。'}**\n${l.join('\n')}${off.length ? `\nオフになっている効果：\n${off.slice(0, 6).map(f => `- ${A.vText(f)}（${f.from}）`).join('\n')}` : ''}${no ? `\n${no.textContent}` : ''}\nほかに、対象の技が違う効果（スキルダメージなど）は、ほかの技の値を変えません。「検索」にない効果は「手動補正」で足せます。\n[[fx]] [[stats]] [[x]]`;
   }
 
   /* ---- 答え：ステータス ---- */
@@ -171,8 +171,7 @@
   function named(q) { const h = NAMES.filter(x => q.includes(norm(x[2]))); return h.filter(x => !h.some(y => y !== x && y[2] !== x[2] && y[2].includes(x[2]))); }
   function item(kind, id, n) {
     if (kind === 'char') return chara(id);
-    const d = $('data-' + kind), el = [...d.querySelectorAll('.item')].find(x => norm(x.querySelector('b').textContent.replace(/^★\d /, '')) === norm(n));
-    const lines = el ? text(el).split('\n').slice(1).map(t => '- ' + t.replace(/^ /, '')).join('\n') : '', R0 = A.last, on = p => String((inputOf(p) || {}).value) === String(id);
+    const lines = window.SPITEM.told(kind, String(id)).map(t => '- ' + t).join('\n'), R0 = A.last, on = p => String((inputOf(p) || {}).value) === String(id);
     let now = '', sec = { suit: 'g', rev: 'r', mot: 'm', cat: 'c' }[kind], set;
     if (kind === 'suit') set = { 'all.suit': id }; else if (kind === 'rev') set = { 'rev.id': id }; else if (kind === 'mot') set = { 'mot.id': id };
     else { const i = [0, 1, 2].find(i => !inputOf('cats.' + i).value); if (i !== undefined) set = { ['cats.' + i]: id }; }
@@ -384,11 +383,12 @@
     return h.length === 1 ? item(...h[0]) : h.length > 1 && h.length < 6 ? `**どれのことですか？**\n${h.map(x => `[[?${KIND[x[0]]}「${x[2]}」の効果は？]]`).join(' ')}` : '';
   }
 
-  /* 効果の文章に出てくる言葉（「黒いネコ」など）を「データ」から探す */
+  /* 効果の文章に出てくる言葉（「黒いネコ」など）を、説明文から探す */
   function inData(q) {
-    const w = terms(q).find(w => [...$('data').querySelectorAll('.item')].some(e => norm(e.textContent).includes(w))); if (!w) return '';
-    const l = [...$('data').querySelectorAll('.item')].filter(e => norm(e.textContent).includes(w));
-    return `**「${w}」が効果に出てくるもの（${l.length}件）**\n${l.slice(0, 4).map(e => { const t = text(e).split('\n'); return `- ${t[0]}：${t.slice(1).filter(x => norm(x).includes(w)).join(' ／ ')}`; }).join('\n')}\n[[${l[0].closest('.band').id}]]`;
+    const X = window.SPITEM, all = X.ALL.filter(x => x[0] !== 'ench').map(([k, id]) => ({ k, n: X.nameOf(k, id), t: X.told(k, id) })), hit = (x, w) => [x.n, ...x.t].some(t => norm(t).includes(w));
+    const w = terms(q).find(w => all.some(x => hit(x, w))); if (!w) return '';
+    const l = all.filter(x => hit(x, w));
+    return `**「${w}」が効果に出てくるもの（${l.length}件）**\n${l.slice(0, 4).map(x => { const h = x.t.filter(t => norm(t).includes(w)); return `- ${x.n}：${(h.length ? h : x.t).join(' ／ ')}`; }).join('\n')}\n[[data-${l[0].k}]]`;
   }
 
   /* ---- 答え：キャラ名・技名つきの質問 ---- 計算中のキャラなら計算の説明、ほかのキャラなら倍率と選び方を答える（ほかのキャラの値を、いまのキャラの値で答えない） */
@@ -456,6 +456,7 @@
     { k: 'contact', t: '問い合わせ先は？', ex: ['作った人に連絡したい', 'バグを報告したい', '要望を送りたい'], re: /問い?合わ?せ|連絡(先|し|を|方法)|報告|要望|(バグ|不具合|間違い|ミス).*(伝え|教え|知らせ|送)|ツイッター|twitter/, a: () => '**Xの @silverpalaceX で受け付けています。**\nDM、返信、@silverpalaceX を付けた投稿のどれでも送れます。書いてほしいことは、下のボタンの先にまとめています。[[sources-contact]]' },
     { k: 'twice', t: '同じ啓示を2人が付けたら重なる？', ex: ['味方と同じ装備セットの効果は2回入る？', '同じ啓示は重複する？', 'スキルレベルの追記は重なる？'], re: /(同じ|2人|二人|両方).*(重な|重複|2回|2人|二人|2つ|被)|重複|重なる|重なり/, a: q => { const m = mark(q); return m ? m.replace(/\n- /, '\n名前の違う効果どうしは、両方を計算に入れます。\n- ') : (/啓示|装備|セット|触媒|効果|レベル|追記/.test(q) ? '**味方全体に効く同じ啓示・装備・触媒を2人が付けても、1人分だけ計算します。**\nゲームで本当に1人分かは、まだ確かめていません。\n別の名前の効果どうしは、両方を計算に入れます。\n追記は、同じものを2つ付けても1つ分です。「4種のスキルレベル」と個別のスキルレベルは別の追記なので合計します（実機で確認済み）。\n[[fx]] [[sources]]' : ''); } },
     { k: 'share', t: '結果を画像で保存・共有するには？', ex: ['スクショの代わりに画像がほしい', 'SNSに載せたい', '友達に結果を送りたい'], re: /画像|スクショ|スクリーンショット|シェア|共有|sns|ツイート/i, a: () => '**「画像で保存・共有」を押すと、結果が1枚の画像になります。**\n「最適装備」では結果の下、「計算機」では大きな数字の下にあります。装備、技、味方、敵の設定も入ります。\n- スマホで画像つきの投稿をするときは「画像を共有する」を押し、次の画面でXなどのアプリを選びます。画像が付かないアプリでは、画像を保存してから送ってください。\n- PCでは「画像をコピーしてXを開く」を押し、投稿画面で貼り付けます（WindowsはCtrl+V、Macは⌘+V）。\n- どちらも出ないブラウザでは、画像を保存してから投稿してください。\n[[gear]] [[hero]]' },
+    { k: 'find', t: '効果の言葉から装備を探すには？', ex: ['装備を検索したい', '説明文を全部読みたい', '啓示の説明はどこで見られる？'], re: /検索|説明文|全文|説明.*(どこ|読|見)|(言葉|名前|効果)(で|から).*(探|調べ)/, a: q => /最適|組み合わせ|コンボ/.test(q) ? '' : '**「検索」のページで、名前や効果の言葉から探せます。**\nモーティヴ・装備セット・啓示・触媒・追記が対象です。空白で区切ると、全部を含む物だけに絞ります。\n- 例：「シールド」「チーム全員 攻撃力」「会心 英雄」\n- 出てきた物を押すと、ゲーム内の説明文、ステータス、計算機での扱いが出ます。\n- 「最適装備」と「計算機」に出てくる装備も、名前か「性能」を押すと同じ画面が出ます。\n言葉を入れなければ、全部を種類ごとに並べます。\n[[data]]' },
     { k: 'gear', t: '最適な装備の組み合わせを探すには？', ex: ['コンボに合う装備を探したい', '装備の組み合わせを自動で選んで', '最適装備を探して'], re: /最適装備|探(す|し(?!てる|ている)|せ|索)|(装備|啓示|モーティヴ|最適|最強|一番).*組み合わせ|組み合わせ.*(装備|啓示|モーティヴ|最適|最強|一番)/, a: () => { const s = window.SPFIND, y = s && s.shown && s.shown.id === A.last.c.id && s.shown.all.best, c = E.shortName(A.last.c); return `**「最適装備」のページで、キャラを選ぶだけです。**\nモーティヴ・装備・啓示・追記・触媒の組み合わせを調べて、ダメージがいちばん大きくなる一式を出します。${y ? `\n${c}の答え：${y.mot ? `${E.MM.get(y.mot).n}、` : ''}${y.suit ? E.SM.get(y.suit).n : '部位ごとに別のセット'}、${E.RM.get(String(y.rev)).n}` : ''}\n- 使う技は、最初はローテーション例の1周分です。「自分で決める」で回数を変えられます。\n- 持っていない物は、枠ごとの「持っていないとき」から、持っている物を押します。残りを選び直します。\n調べるのは${c}本人のダメージだけで、共振も入ります。味方の装備は探さず、ページに出ている物で固定します。技の順番と時間、味方を強くする効果の価値は入りません。\n[[gear]] [[?おすすめの装備は？]]`; } },
     { k: 'reso', t: '共振は何回起きる？', ex: ['共振の回数はどう決まる？', '共振ゲージはどのくらい溜まる？', '共振が起きるのは何回目？'], re: /共振.*(何回|回数|頻度|溜|貯)|ゲージ/, a: q => /どこ|設定|変え|入力|装備|啓示|モーティヴ|触媒|伸び/.test(q) ? '' : resoTimes() },
     { k: 'best', t: 'どの技が一番強い？', ex: ['一番ダメージが出る技は？', '火力が高い攻撃はどれ？', '主力の技は？'], re: /技(?!種)|攻撃(?!力)|スキル(?!レベル)/, a: (q, f) => f || PICK.test(q) && /(どの|どれ|一番|最|何).*(技|攻撃(?!力)|スキル)|(技|攻撃(?!力)|スキル)(は|って|で)?.*(どれ|一番|最強|何)/.test(q) && !/装備|モーティヴ|啓示|触媒|味方|追記|誰|上げる|上げれ|上げた|優先|育|強化|レベル|から|(必殺技|スキル|通常攻撃|奇襲)(の)?(火力|ダメージ|を)/.test(q) ? best(q) : '' },
@@ -620,7 +621,7 @@
     if (!wide.matches) close();
     if (SPP.go(k, gear || calcPage ? 'gear' : k.split('-')[0], box.open)) return;
     const at = () => {
-      if (gear) return $('g-in').scrollIntoView(); const d = calcPage && secOf(k), n = d || $(k); if (!n) return; if (d) d.open = true;
+      if (gear) return $('g-in').scrollIntoView(); window.SPITEM.seek(k); const d = calcPage && secOf(k), n = d || $(k); if (!n) return; if (d) d.open = true;
       const t = calcPage && !d ? n.closest('.sheet') || n : n; t.scrollIntoView(); if (d) d.querySelector('summary').focus({ preventScroll: true });
       if (calcPage) { t.classList.remove('lit'); void t.offsetWidth; t.classList.add('lit'); }
     };

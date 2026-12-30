@@ -26,9 +26,9 @@
     let g; try { g = JSON.parse(sessionStorage.getItem(KEY)); sessionStorage.removeItem(KEY); } catch (e) { /* なし */ }
     if (g && g.k) boot(() => { if (g.chat) window.SPQ.open(); window.SPQ.go(g.k); });
   }
-  /* 「質問」と、「使い方」のボタン。読み終わる前に押されたら、読み終えてから押し直す */
+  /* 「質問」と、「使い方」と「検索」のボタンと、装備の性能を出すボタン。読み終わる前に押されたら、読み終えてから押し直す */
   document.addEventListener('click', e => {
-    const b = state < 2 && e.target.closest && e.target.closest('#ask,#help button'); if (!b) return;
+    const b = state < 2 && e.target.closest && e.target.closest(window.SPITEM ? '#ask,#help button' : '#ask,#help button,#data button,[data-it]'); if (!b) return; /* 小窓と検索（item.js）は、読めていれば、そのまま動く */
     e.preventDefault(); e.stopPropagation(); boot(() => b.click());
   }, true);
   ['pointerdown', 'keydown'].forEach(t => addEventListener(t, () => boot(), { once: true, passive: true }));
@@ -37,5 +37,6 @@
   /* キャラ別ページの「○○で計算する」から（#c1001）。一覧で選んだときと同じ動きにする。再読み込みで選び直さないよう、URLの印は消す */
   const c = P.page === 'gear' && /^#c(\d+)$/.exec(location.hash);
   if (c) { const n = document.querySelector(`#chars [data-char="${c[1]}"]`); if (n) n.click(); history.replaceState(null, '', location.pathname + '#calc'); window.SPA.route(); }
+  if (P.page === 'data') boot(); /* 検索は、開いたらすぐ使えるようにする */
   if (P.page === 'rules') { let s; try { s = localStorage.getItem('sp-calc-v1'); } catch (e) { /* なし */ } if (s) boot(); } /* 計算例を、保存した設定の値にする */
 })();

@@ -126,7 +126,19 @@
   /* 味方1人の装備の選択欄。計算機と「最適装備」で共通。mk(見出し, 欄の名前, 選択肢, 値) が欄を作る */
   const mateForm = (a, i, mk) => {
     const am = E.MM.get(a.mot);
-    return `<div class="g">${mk('心象深度', `al.${i}.con`, ROM.map((t, j) => [j, t]), a.con)}${mk('装備セット', `al.${i}.suit`, suitList, a.suit)}${mk('モーティヴ', `al.${i}.mot`, motList(E.CM.get(a.char).cl), a.mot)}${am ? mk('共感', `al.${i}.ref`, range(1, am.p.length), a.ref) : ''}${mk('啓示', `al.${i}.rev`, revList, a.rev)}${[0, 1, 2].map(j => mk(`触媒 ${j + 1}`, `al.${i}.cats.${j}`, catList(mateCats, i), a.cats[j])).join('')}</div>`;
+    return `<div class="g">${mk('心象深度', `al.${i}.con`, ROM.map((t, j) => [j, t]), a.con)}${mk('装備セット', `al.${i}.suit`, suitList, a.suit)}${mk('モーティヴ', `al.${i}.mot`, motList(E.CM.get(a.char).cl), a.mot)}${am ? mk('共感', `al.${i}.ref`, range(1, am.p.length), a.ref) : ''}${mk('啓示', `al.${i}.rev`, revList, a.rev)}${[0, 1, 2].map(j => mk(`触媒 ${j + 1}`, `al.${i}.cats.${j}`, catList(mateCats, i), a.cats[j])).join('')}</div>${look({ suits: [a.suit], mot: a.mot, ref: a.ref, rev: a.rev, cats: a.cats })}`;
+  };
+  /* 押すと性能の小窓（item.js）が開く名前。at＝"種類:ID:共感"。look は、それを並べた行 */
+  const it = (at, n) => `<button type="button" class="it" data-it="${esc(at)}" aria-haspopup="dialog">${esc(n)}</button>`;
+  const look = o => {
+    const m = E.MM.get(o.mot), r = E.RM.get(String(o.rev)), l = [m && it(`mot:${m.id}:${o.ref || 1}`, m.n), ...[...new Set(o.suits || [])].filter(Boolean).map(s => it(`suit:${s}`, E.SM.get(s).n)), r && it(`rev:${r.a}`, r.n), ...(o.cats || []).filter(Boolean).map(k => it(`cat:${k}`, E.KM.get(k)[1]))].filter(Boolean);
+    return l.length ? `<div class="lk"><span>性能を見る</span>${l.join('')}</div>` : '';
+  };
+  /* 効果の出どころ（「モーティヴ「人魚姫の謎」」など）の名前を、押せる形にする。効果のid（engine.js の gearFx）から、どの装備かを読む */
+  const source = f => {
+    const x = /^(?:my_|al(\d)_)?(?:s(\d+)|r(\d+)|mx?(\d+)|cat_([a-z]+)_)/.exec(f.id), h = esc(f.from); if (!x || f.id.startsWith('self_')) return h;
+    const at = x[2] ? `suit:${x[2]}` : x[3] ? `rev:${x[3]}` : x[4] ? `mot:${x[4]}:${x[1] ? st.allies[x[1]].ref : me().mot.ref}` : `cat:${x[5]}`, n = /「(.+)」/.exec(f.from);
+    return n ? `${esc(f.from.slice(0, n.index))}「${it(at, n[1])}」` : h;
   };
   const vText = f => Object.entries(f.v).map(([k, v]) => E.statText(k, v)).join('、') || '変換効果';
   const target = { self: '自分', team: '味方全体', allies: '自分以外の味方', target: '敵', sameall: '同属性', same: '同属性の味方', grav: '重力の味方', rad: '輝核の味方' };
@@ -201,7 +213,7 @@
     const fxRow = f => {
       const n = E.stackOf(b, f), bad = R.met[f.id] === false;
       const ctl = f.mis ? '<small>属性違い</small>' : f.fixed ? `<small>${bad ? '条件未達' : '自動'}</small>` : f.m > 1 ? `<select aria-label="スタック数" data-fx="${f.id}">${opt(range(0, f.m), n)}</select>` : `<input class="sw" type="checkbox" aria-label="${esc(f.c)}" data-fx="${f.id}"${n ? ' checked' : ''}>`;
-      return `<div class="fx${!n || bad ? ' off' : ''}"><div><b>${esc(vText(f))}</b><small>${esc(f.from)}｜${esc(f.c)}${f.m > 1 ? `｜最大${f.m}` : ''}${f.d ? `｜${f.d}秒` : ''}｜${target[f.s]}${f.mis ? `｜装着者が${E.EL[f.mis]}属性でないため無効` : bad && !f.fixed ? '｜条件未達のため無効' : ''}</small></div>${ctl}</div>`;
+      return `<div class="fx${!n || bad ? ' off' : ''}"><div><b>${esc(vText(f))}</b><small>${source(f)}｜${esc(f.c)}${f.m > 1 ? `｜最大${f.m}` : ''}${f.d ? `｜${f.d}秒` : ''}｜${target[f.s]}${f.mis ? `｜装着者が${E.EL[f.mis]}属性でないため無効` : bad && !f.fixed ? '｜条件未達のため無効' : ''}</small></div>${ctl}</div>`;
     };
     const own = R.fxs.filter(f => !f.ally), al = R.fxs.filter(f => f.ally), skN = { basic: '通常攻撃', skill: 'スキル', ult: '必殺技', chain: '奇襲' };
     const real = t => E.skillLv(full(), t), bonus = ['basic', 'skill', 'ult', 'chain'].map(t => real(t) - b.sk[t]);
@@ -211,13 +223,13 @@
     put($('inp'),
       sec('b', 'キャラクター', `Lv.${parseInt(b.lv, 10)}・心象深度${ROM[b.con]}`, `<div class="g">${sel('レベル', 'lv', CLV, b.lv)}${sel('心象深度', 'con', ROM.map((t, i) => [i, t]), b.con)}</div>${chk('ステータスノードをレベル上限まで解放', 'nodes', b.nodes)}${chk('パッシブを解放', 'passive', b.passive)}`) +
       sec('sk', 'スキルレベル', Object.keys(skN).map((k, i) => skN[k][0] + b.sk[k] + (bonus[i] ? `+${bonus[i]}` : '')).join(' / '), `<div class="g">${Object.keys(skN).map(k => sel(skN[k], 'sk.' + k, range(1, 10), b.sk[k])).join('')}</div><p class="note">チャージ攻撃と致命攻撃は通常攻撃レベルを参照します。啓示の追記で上がる分は自動で加算されます。</p>`) +
-      sec('m', 'モーティヴ', m ? `${m.n}・共感${b.mot.ref}` : 'なし', `${sel(`モーティヴ（${c.cl}）`, 'mot.id', motList(c.cl), b.mot.id)}<div class="g">${sel('レベル', 'mot.lv', MLV, b.mot.lv)}${sel('共感（重複）', 'mot.ref', range(1, m ? m.p.length : 5), b.mot.ref)}</div>${m ? `<p class="note">副ステータス：${E.statText(m.sub[0], m.sub[1][Math.min(b.mot.ref, m.sub[1].length) - 1])}</p>` : ''}${why(rc[2], E.MM, b.mot.id === rc[2])}`) +
+      sec('m', 'モーティヴ', m ? `${m.n}・共感${b.mot.ref}` : 'なし', `${sel(`モーティヴ（${c.cl}）`, 'mot.id', motList(c.cl), b.mot.id)}${look({ mot: b.mot.id, ref: b.mot.ref })}<div class="g">${sel('レベル', 'mot.lv', MLV, b.mot.lv)}${sel('共感（重複）', 'mot.ref', range(1, m ? m.p.length : 5), b.mot.ref)}</div>${m ? `<p class="note">副ステータス：${E.statText(m.sub[0], m.sub[1][Math.min(b.mot.ref, m.sub[1].length) - 1])}</p>` : ''}${why(rc[2], E.MM, b.mot.id === rc[2])}`) +
       sec('g', '装備', suit ? `${E.SM.get(suit).n} 4部位` : b.gear.some(g => g.suit) ? '混合（セット効果なし）' : 'なし',
-        `<div class="slot"><h3>4部位をまとめて変更</h3>${sel('セット', 'all.suit', same || suit ? suitList : [['*', '部位ごとに設定中'], ...suitList], suit ?? (same ? g0.suit : '*'))}<div class="g">${sel('装備レベル', 'all.lv', [[70, 70], [60, 60], [40, 40], [20, 20]], g0.lv)}${sel('レア度', 'all.ra', [[5, '★5'], [4, '★4'], [3, '★3'], [2, '★2'], [1, '★1']], g0.ra)}${sel('装備の研究段階', 'all.ref', range(0, 5), g0.ref)}</div>${why(rc[0], E.SM, suit === rc[0])}</div>` +
+        `<div class="slot"><h3>4部位をまとめて変更</h3>${sel('セット', 'all.suit', same || suit ? suitList : [['*', '部位ごとに設定中'], ...suitList], suit ?? (same ? g0.suit : '*'))}${look({ suits: b.gear.map(g => g.suit) })}<div class="g">${sel('装備レベル', 'all.lv', [[70, 70], [60, 60], [40, 40], [20, 20]], g0.lv)}${sel('レア度', 'all.ra', [[5, '★5'], [4, '★4'], [3, '★3'], [2, '★2'], [1, '★1']], g0.ra)}${sel('装備の研究段階', 'all.ref', range(0, 5), g0.ref)}</div>${why(rc[0], E.SM, suit === rc[0])}</div>` +
         b.gear.map((g, i) => `<div class="slot"><h3>${SLOT[i]}<small>${E.gearStat(g, i).map(([k, v]) => E.statText(k, v)).join(' / ') || 'なし'}</small></h3><div class="g">${sel('セット', `gear.${i}.suit`, suitList, g.suit)}${sel('装備の研究段階', `gear.${i}.ref`, range(0, 5), g.ref)}</div></div>`).join('')) +
-      sec('r', '啓示', r ? `${r.n}・研究${b.rev.st}` : 'なし', `${sel('啓示', 'rev.id', revList, b.rev.id)}<div class="g">${sel('レア度', 'rev.ra', [[5, '★5'], [4, '★4'], [3, '★3'], [2, '★2'], [1, '★1']], b.rev.ra)}${sel('研究段階', 'rev.st', range(0, 5), b.rev.st)}</div>${r ? `<p class="note">${E.statText(r.mk, r.mv[b.rev.ra])} / ${E.statText(r.sk, r.sv[b.rev.ra][b.rev.st])}</p>` : ''}${why(rc[1], E.RM, String(b.rev.id) === String(rc[1]))}` +
+      sec('r', '啓示', r ? `${r.n}・研究${b.rev.st}` : 'なし', `${sel('啓示', 'rev.id', revList, b.rev.id)}${look({ rev: b.rev.id })}<div class="g">${sel('レア度', 'rev.ra', [[5, '★5'], [4, '★4'], [3, '★3'], [2, '★2'], [1, '★1']], b.rev.ra)}${sel('研究段階', 'rev.st', range(0, 5), b.rev.st)}</div>${r ? `<p class="note">${E.statText(r.mk, r.mv[b.rev.ra])} / ${E.statText(r.sk, r.sv[b.rev.ra][b.rev.st])}</p>` : ''}${why(rc[1], E.RM, String(b.rev.id) === String(rc[1]))}` +
         b.rev.add.map(([k, n], i) => `<div class="g" style="grid-template-columns:3fr 2fr">${sel(`追記 ${i + 1}`, `rev.add.${i}.0`, [['', 'なし'], ...ENCH.map(x => [x, E.statName(x) + (/Pct$/.test(x) ? '（%）' : /^flat/.test(x) ? '（実数）' : '')])], k)}${sel('段階', `rev.add.${i}.1`, k ? SP.ench[k].map((_, j) => [j, enchLabel(k, j).replace(/^\S+ /, '')]) : [[0, '—']], n)}</div>`).join('') + '<p class="note">同じ追記は1つだけ有効です。「4種のスキルレベル」と個別のスキルレベルは、両方が足し算で効きます。</p>') +
-      sec('c', '触媒', b.cats.filter(Boolean).map(k => E.KM.get(k)[1]).join('・') || 'なし', [0, 1, 2].map(i => sel(`触媒 ${i + 1}`, `cats.${i}`, [['', 'なし'], ...catList(E.CAT.map(x => [x[0], `${x[1]}：${x[2].map(vText).join(' → ')}`]), 'me')], b.cats[i])).join('') + catWarn() + '<p class="note">直接ダメージに関わる触媒だけを載せています。同じ触媒は、1つの編成に1つだけです。味方が付けているものを選ぶと、味方から外れます。</p>') +
+      sec('c', '触媒', b.cats.filter(Boolean).map(k => E.KM.get(k)[1]).join('・') || 'なし', [0, 1, 2].map(i => sel(`触媒 ${i + 1}`, `cats.${i}`, [['', 'なし'], ...catList(E.CAT.map(x => [x[0], `${x[1]}：${x[2].map(vText).join(' → ')}`]), 'me')], b.cats[i])).join('') + look({ cats: b.cats }) + catWarn() + '<p class="note">直接ダメージに関わる触媒だけを載せています。同じ触媒は、1つの編成に1つだけです。味方が付けているものを選ぶと、味方から外れます。</p>') +
       sec('t', '味方3人', st.allies.filter(a => a.char).map(a => E.shortName(E.CM.get(a.char))).join('・') || 'なし', st.allies.map((a, i) => {
         const ac = a.char && E.CM.get(a.char);
         return `<div class="slot"><h3>味方 ${i + 1}</h3><button class="mate${ac ? '' : ' none'}" data-pk="${i}" aria-haspopup="dialog">${ac ? face(ac.id) : '<i>＋</i>'}<span><b>${ac ? esc(E.shortName(ac)) : 'キャラクターを選ぶ'}</b>${ac ? `<small>${E.EL[ac.el]}・${ac.role}</small>` : ''}</span>${ac ? '<u>変更</u>' : ''}</button>${ac ? mateForm(a, i, sel) : ''}</div>`;
@@ -378,14 +390,14 @@
     return list.sort((a, z) => z.d - a.d);
   }
   function compare() {
-    const pre = PRE[st.cmp], all = ranks(st.cmp), list = all.map(x => [x.n, x.d, x.cur, pre ? when(x.R, pre) : x.sub ? `<small class="lv">${esc(x.sub)}</small>` : '', x.no]);
+    const pre = PRE[st.cmp], all = ranks(st.cmp), list = all.map(x => [x.n, x.d, x.cur, pre ? when(x.R, pre) : x.sub ? `<small class="lv">${esc(x.sub)}</small>` : '', x.no, st.cmp !== 'ally' && `${st.cmp}:${x.id}${st.cmp === 'mot' ? `:${me().mot.ref}` : ''}`]);
     const mx = Math.max(.0001, ...list.map(x => Math.abs(x[1])));
     $('cmpt').innerHTML = Object.entries(CMP).map(([k, t]) => `<button class="btn${st.cmp === k ? ' on' : ''}" data-cmp="${k}">${t}</button>`).join('');
     const T = CMP[st.cmp], W = `${T}の効果は、いまのものも含めて発動中として比べます。名前の下は発動条件と続く時間です。条件未達の効果は含みません。`;
     const gap = Math.abs(all.base / all.shown - 1) > 5e-5 ? `いまの${st.cmp === 'ally' ? '味方' : T}の効果を外しているため、発動させた ${fmt(all.base)} が基準です（いまの表示は ${fmt(all.shown)}）。` : '';
-    $('cmpn').textContent = `いま表示中のダメージ（期待値）が何%変わるか。${{ ench: '付いている追記は最大まで上げた場合、空き枠には最大の段階で付けた場合。空き枠がなければ、最も得な1つと入れ替えた場合（どちらも最大）。必殺技の溜まりやすさなど、ダメージに出ない効果は比べません。', suit: `レベルと研究段階はそのまま、セットだけ替えた場合。${W}`, rev: `追記と研究段階はそのまま、啓示だけ替えた場合。${W}`, mot: `レベルと共感はそのまま、モーティヴだけ替えた場合。${W}`, ally: '心象深度なし・おすすめ装備の味方を加えた場合（空き枠がなければ1人目と交代）。' }[st.cmp]}${gap}`;
+    $('cmpn').textContent = `いま表示中のダメージ（期待値）が何%変わるか。${{ ench: '付いている追記は最大まで上げた場合、空き枠には最大の段階で付けた場合。空き枠がなければ、最も得な1つと入れ替えた場合（どちらも最大）。必殺技の溜まりやすさなど、ダメージに出ない効果は比べません。', suit: `レベルと研究段階はそのまま、セットだけ替えた場合。${W}`, rev: `追記と研究段階はそのまま、啓示だけ替えた場合。${W}`, mot: `レベルと共感はそのまま、モーティヴだけ替えた場合。${W}`, ally: '心象深度なし・おすすめ装備の味方を加えた場合（空き枠がなければ1人目と交代）。' }[st.cmp]}${gap}${st.cmp === 'ally' ? '' : '名前を押すと、性能が出ます。'}`;
     const no = x => x[4] || Math.abs(x[1]) < 5e-5 && !x[2], nil = list.filter(no).map(x => x[0]), shown = list.filter(x => !no(x));
-    $('cmp').innerHTML = shown.map(([n, d, c, w]) => `<div class="bar${d < 0 ? ' neg' : ''}${c ? ' cur' : ''}"><span>${esc(n)}${c ? '（装備中）' : ''}</span><span class="num">${d >= 0 ? '+' : '−'}${Math.abs(d * 100).toFixed(2)}%</span>${w}<i style="--w:${Math.abs(d) / mx * 100}%"></i></div>`).join('') + (nil.length ? `<p class="note">${st.cmp === 'ench' ? 'いまのダメージには効かない' : '変化なし'}：${nil.map(esc).join('、')}</p>` : '') + (all.full && all.full.length ? `<p class="note">すでに最大：${all.full.map(esc).join('、')}</p>` : '') + (all.none ? '<p class="note">啓示が「なし」のため、追記は付けられません。啓示を選ぶと比べられます。</p>' : '');
+    $('cmp').innerHTML = shown.map(([n, d, c, w, , at]) => `<div class="bar${d < 0 ? ' neg' : ''}${c ? ' cur' : ''}"><span>${at ? it(at, n) : esc(n)}${c ? '（装備中）' : ''}</span><span class="num">${d >= 0 ? '+' : '−'}${Math.abs(d * 100).toFixed(2)}%</span>${w}<i style="--w:${Math.abs(d) / mx * 100}%"></i></div>`).join('') + (nil.length ? `<p class="note">${st.cmp === 'ench' ? 'いまのダメージには効かない' : '変化なし'}：${nil.map(esc).join('、')}</p>` : '') + (all.full && all.full.length ? `<p class="note">すでに最大：${all.full.map(esc).join('、')}</p>` : '') + (all.none ? '<p class="note">啓示が「なし」のため、追記は付けられません。啓示を選ぶと比べられます。</p>' : '');
   }
 
   /* ---- 操作 ---- */
@@ -495,7 +507,7 @@
   /* 味方3人の設定を入れ替える。計算するキャラが付けている触媒は、同じ物を2人に付けられないので外す */
   function rearm(l) { undo = null; tool = ''; st.allies = copy(l).map(a => a.char ? { ...a, cats: a.cats.map(k => me().cats.includes(k) ? '' : k) } : a); render(1); }
   function edit(p, v) { undo = null; tool = ''; set(p, String(v), { dataset: {} }); render(1); }
-  const PAGES = ['gear', 'calc', 'help', 'rules', 'data', 'sources']; /* 先頭が、最初に開くページ */
+  const PAGES = ['gear', 'calc', 'data', 'help', 'rules', 'sources']; /* 先頭が、最初に開くページ */
   function route() {
     if (SPP.page !== 'gear') return; /* 公開版で切り替えるのは、先頭のページの最適装備と計算機だけ */
     const h = location.hash.slice(1), v = PAGES.find(x => h === x || h.startsWith(x + '-')) || (h === 'hero' ? 'calc' : PAGES[0]);
@@ -510,6 +522,6 @@
   if (hot && hot.snapshot) hot.snapshot(() => st);
   const start = d => { load(d && d.b ? d : null); render(1); dispatchEvent(new Event('sp-start')); };
   if (hot && hot.ready) hot.ready(start); else start(hot && hot.data);
-  window.SPA = { route, day, rec, locked, fmt, COL, put, face, art, medal, setup, equip, take, combine, edit, ally, rearm, openPick, mateAll, mall, mateForm, catWarn, slots: SLOT, catHolder, vText, target, trial, rank, mix, enchLabel, enchIds: ENCHD, get last() { return last; }, get sel() { return st.sel; }, inCombo, comboSum, comboSize, byHand, tm };
+  window.SPA = { route, day, rec, locked, fmt, COL, put, face, art, medal, setup, equip, take, combine, edit, ally, rearm, openPick, mateAll, mall, mateForm, catWarn, slots: SLOT, catHolder, vText, target, trial, rank, mix, enchLabel, enchIds: ENCHD, it, get last() { return last; }, get sel() { return st.sel; }, inCombo, comboSum, comboSize, byHand, tm };
   route();
 })();
