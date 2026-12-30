@@ -134,42 +134,64 @@
   function motList(cl) { return [['', 'なし'], ...SP.mot.filter(m => m.cl === cl).map(m => [m.id, `★${m.r} ${m.n}`])]; }
 
   const medal = el => `<img class="md" src="${SPP.base}m-${el}.webp" alt="" width="46" height="46">`;
-  /* ---- キャラ選択 ---- 上段＝いまの編成、一覧（dialog）＝選び直し。pk＝選んでいる枠（'main' か味方の 0〜2） */
+  /* ---- キャラ選択 ---- 上段＝いまの編成、一覧（dialog）＝選び直し。pk＝開いた枠（'main' か味方の 0〜2）。
+     計算するキャラは、押すとすぐに替わる。味方は3人をまとめて選び、「決定」で入れる。それまでは下書き（trio）で、「やめる」なら何も変わらない */
   const art = id => `url(${SPP.base}b-${id}.webp)`;
   const face = id => `<img src="${SPP.base}f-${id}.webp" alt="" width="256" height="320" loading="lazy">`;
   const ROLE = [['', 'すべて'], ['火力', '火力'], ['制圧', '制圧'], ['支援', '支援'], ['回復', '回復']];
-  const seat = id => id === st.cur ? 'main' : (i => i < 0 ? null : i)(st.allies.findIndex(a => a.char === id));
   let pk = 'main', fEl = '', fRole = '';
+  let trio = ['', '', ''], aim = -1, over = false, left = null; /* trio＝選んでいる味方のID、aim＝次に入れる枠（−1は、空いている先頭）、over＝4人目を押した、left＝全員外す前の味方 */
+  const seat = id => id === st.cur ? 'main' : (i => i < 0 ? null : i)(pk === 'main' ? st.allies.findIndex(a => a.char === id) : trio.indexOf(id));
   function renderPick() {
     const m = E.CM.get(st.cur);
     put($('team'), `<button class="lead" data-pk="main" aria-haspopup="dialog" style="--c:${COL[m.el]}"><img src="${SPP.base}b-${m.id}.webp" alt="" width="600" height="720"><span class="who"><small>計算するキャラ</small><b>${esc(m.n)}</b><span class="tag">${medal(m.el)}${E.EL[m.el]}・★${m.r}・${m.role}</span></span><span class="chg">変更</span></button><div class="mates">` +
       st.allies.map((a, i) => { const c = a.char && E.CM.get(a.char); return `<button data-pk="${i}" aria-haspopup="dialog"${c ? ` style="--c:${COL[c.el]}"` : ' class="none"'}>${c ? face(c.id) : '<i>＋</i>'}<span><small>味方 ${i + 1}</small><b>${c ? esc(E.shortName(c)) : '選ぶ'}</b></span></button>`; }).join('') + '</div>');
-    const now = pk === 'main' ? st.cur : st.allies[pk].char, list = SP.chars.filter(c => (!fEl || c.el === fEl) && c.role.includes(fRole));
-    put($('pkh'), `<h2 id="pkt">${pk === 'main' ? $('gear').classList.contains('on') ? '装備を探すキャラ' : '計算するキャラ' : `味方 ${pk + 1}`}を選ぶ</h2>${pk !== 'main' && now ? '<button class="btn" data-pick="">外す</button>' : ''}<button class="btn" data-pkx="1">閉じる</button>`);
+    put($('mall'), mateAll('btn'));
+    const main = pk === 'main', list = SP.chars.filter(c => (!fEl || c.el === fEl) && c.role.includes(fRole));
+    put($('pkh'), `<h2 id="pkt">${main ? $('gear').classList.contains('on') ? '装備を探すキャラ' : '計算するキャラ' : '味方'}を選ぶ</h2>${main ? '' : `<button class="btn" data-none="1"${trio.some(Boolean) ? '' : ' disabled'}>全員外す</button>`}<button class="btn" data-pkx="1">${main ? '閉じる' : 'やめる'}</button>`);
     put($('elf'), [['', 'すべて'], ...Object.entries(E.EL)].map(([k, t]) => `<button data-fel="${k}" aria-pressed="${fEl === k}">${k ? medal(k) : '<i>全</i>'}<span>${t}</span></button>`).join(''));
     put($('rlf'), ROLE.map(([k, t]) => `<button data-frl="${k}" aria-pressed="${fRole === k}">${t}</button>`).join(''));
     put($('chars'), list.map(c => {
-      const at = seat(c.id), soon = locked(c.id), off = soon || pk !== 'main' && at === 'main', tag = soon ? '未実装' : at === null ? '' : at === 'main' ? '計算中' : `味方 ${at + 1}`;
-      return `<button data-char="${c.id}" aria-pressed="${c.id === now}"${off ? ' disabled' : ''}${soon ? ' class="soon"' : ''} style="--c:${COL[c.el]}"><span class="ph">${face(c.id)}${medal(c.el)}${tag && `<em>${tag}</em>`}</span><b>${esc(E.shortName(c))}</b><small>${soon ? dueText(c.id) : `★${c.r} ${c.role}`}</small></button>`;
+      const at = seat(c.id), soon = locked(c.id), off = soon || !main && at === 'main', tag = soon ? '未実装' : at === null ? '' : at === 'main' ? '計算中' : `味方 ${at + 1}`;
+      return `<button data-char="${c.id}" aria-pressed="${main ? at === 'main' : typeof at === 'number'}"${off ? ' disabled' : ''}${soon ? ' class="soon"' : ''} style="--c:${COL[c.el]}"><span class="ph">${face(c.id)}${medal(c.el)}${tag && `<em>${tag}</em>`}</span><b>${esc(E.shortName(c))}</b><small>${soon ? dueText(c.id) : `★${c.r} ${c.role}`}</small></button>`;
     }).join('') || '<p class="note">この組み合わせのキャラはいません。<button class="btn" data-fel="" data-frl="">絞り込みを解除</button></p>');
+    put($('pkf'), main ? '' : foot());
   }
+  /* 味方を選ぶときの、一覧の下の帯。いま選んでいる3人と「決定」 */
+  function foot() {
+    const n = trio.filter(Boolean).length, nm = id => esc(E.shortName(E.CM.get(id))), to = aim >= 0 ? aim : trio.indexOf('');
+    const tip = over ? '3人までです。先に、外す人を押してください' : trio[aim] ? `次に押すと、${nm(trio[aim])}と替わります` : n > 2 ? '3人そろいました。もう一度押すと外れます' : n ? `あと${3 - n}人。もう一度押すと外れます` : '3人まで続けて選べます';
+    return `<p role="status"${over ? ' class="ov"' : ''}>${tip}</p><div class="trio">${trio.map((id, i) => `<button data-seat="${i}" class="${id ? '' : 'none'}${i === to ? ' nx' : ''}"${id ? ` style="--c:${COL[E.CM.get(id).el]}" aria-label="${nm(id)}を外す"` : ` aria-label="味方 ${i + 1}：空き"`}>${id ? `${face(id)}<b>${nm(id)}</b><u>×</u>` : `<i>＋</i><b>味方 ${i + 1}</b>`}</button>`).join('')}<button class="btn on" data-ok="1">決定<small>${n ? `${n}人` : '味方なし'}</small></button></div>`;
+  }
+  /* 一覧のキャラか、下の帯の枠を押したとき。選んでいる人なら外し、外した枠に次の人を入れる */
+  function toggle(id) {
+    const i = trio.indexOf(id), j = aim >= 0 ? aim : trio.indexOf(''); over = false;
+    if (i >= 0) { trio[i] = ''; aim = i; } else if (j < 0) over = true; else { trio[j] = id; aim = -1; }
+  }
+  /* 味方3人を入れ替える。前からいる人の装備と深度は残し、新しい人にはおすすめ装備を入れる */
+  function settle() {
+    const l = trio.map(id => id ? st.allies.find(a => a.char === id) || ally(id) : {}), same = l.every((a, i) => a.char === st.allies[i].char);
+    shut(); if (!same) crew(l);
+  }
+  function crew(l) {
+    const any = l.some(a => a.char), to = st.allies.map(a => a.char ? l.findIndex(x => x.char === a.char) : -1);
+    /* 効果のオン・オフの名前には枠の番号が入る（al0_…）。残る人の分は新しい枠へ移し、いなくなった人の分は消す（次の人に引き継がないため）。全員外したときは、戻せるように残す */
+    if (any) for (const b of Object.values(st.b)) b.fx = Object.fromEntries(Object.entries(b.fx || {}).map(([k, v]) => { const m = /^al(\d)_(.*)/.exec(k); return !m ? [k, v] : to[m[1]] >= 0 ? [`al${to[m[1]]}_${m[2]}`, v] : null; }).filter(Boolean));
+    undo = null; tool = ''; left = any ? null : st.allies; st.allies = l; render(1);
+  }
+  /* 一覧を開かずに、全員を外すボタンと、その取り消し。計算機と「最適装備」で共通 */
+  const mateAll = (cls = '') => (k => k ? `<button${cls && ` class="${cls}"`} data-mall="${k}" aria-label="${k === 'out' ? '味方を全員外す' : '外した味方を戻す'}">${k === 'out' ? '全員外す' : '味方を戻す'}</button>` : '')(st.allies.some(a => a.char) ? 'out' : left ? 'back' : '');
+  const mall = k => { if (k === 'out') crew([{}, {}, {}]); else if (left) { const l = left; left = null; rearm(l.map(a => a.char === st.cur ? {} : a)); } };
   const dlg = $('picker');
   const shut = () => { if (dlg.open) dlg.close(); pk = 'main'; };
   dlg.addEventListener('close', () => { if (!dlg.open) pk = 'main'; }); /* Escキーで閉じた場合も */
-  function openPick(slot) { pk = slot; fEl = fRole = ''; renderPick(); dlg.showModal(); $('pkb').scrollTop = 0; }
-  /* 枠にキャラを入れる。すでに編成にいるキャラを選んだら、枠どうしを入れ替える */
+  function openPick(slot) { pk = slot; fEl = fRole = ''; if (slot !== 'main') { trio = st.allies.map(a => a.char || ''); aim = slot; over = false; } renderPick(); dlg.showModal(); $('pkb').scrollTop = 0; }
+  /* 計算するキャラを替える。味方にいるキャラを選んだら、枠どうしを入れ替える */
   function choose(id) {
-    if (id && locked(id)) return;
-    const at = id ? seat(id) : null, A = st.allies, b = me();
-    if (pk === 'main') {
-      if (id === st.cur) return;
-      const old = st.cur;
-      if (typeof at === 'number') A[at] = { ...ally(old), con: +b.con || 0, suit: E.suitOf(b) || '', mot: b.mot.id, ref: b.mot.ref, rev: b.rev.id };
-      st.cur = id; st.sel = ''; st.combo = {};
-    } else if (at === 'main') return;
-    else if (!id) A[pk] = {};
-    else if (typeof at === 'number') [A[at], A[pk]] = [A[pk], A[at]];
-    else A[pk] = ally(id);
+    if (locked(id) || id === st.cur) return;
+    const at = st.allies.findIndex(a => a.char === id), b = me();
+    if (at >= 0) st.allies[at] = { ...ally(st.cur), con: +b.con || 0, suit: E.suitOf(b) || '', mot: b.mot.id, ref: b.mot.ref, rev: b.rev.id };
+    st.cur = id; st.sel = ''; st.combo = {};
   }
 
   function renderInputs(R) {
@@ -419,13 +441,16 @@
     const t = e.target.closest('button,tr[data-m],.ct'); if (!t || t.disabled || t.classList.contains('ct')) return; const d = t.dataset;
     if (d.pk) openPick(d.pk === 'main' ? 'main' : +d.pk);
     else if (d.pkx) shut();
-    else if (d.char || d.pick === '') { undo = null; tool = ''; choose(d.char || ''); shut(); render(1); }
+    else if (d.char && pk === 'main') { undo = null; tool = ''; choose(d.char); shut(); render(1); }
+    else if (d.char || d.seat || d.none) { if (d.none) { trio = ['', '', '']; aim = -1; over = false; } else if (d.seat && !trio[d.seat]) { aim = +d.seat; over = false; } else toggle(d.char || trio[d.seat]); renderPick(); }
+    else if (d.ok) settle();
+    else if (d.mall) mall(d.mall);
     else if (d.fel !== undefined || d.frl !== undefined) { if (d.fel !== undefined) fEl = d.fel; if (d.frl !== undefined) fRole = d.frl; renderPick(); }
     else if (d.allfx) { const b = me(); last.fxs.forEach(f => { if (!f.fixed) { if (+d.allfx) delete b.fx[f.id]; else b.fx[f.id] = 0; } }); render(1); }
     else if (d.tool) {
       const keep = t => { undo = { t, s: JSON.stringify(st) }; tool = 'done'; };
       if (d.tool === 'gear') { keep('全キャラの装備をおすすめに戻しました。'); regear(); }
-      else if (d.tool === 'wipe') { keep('保存データをすべて消しました。'); st = blank(); }
+      else if (d.tool === 'wipe') { keep('保存データをすべて消しました。'); st = blank(); left = null; }
       else if (d.tool === 'undo') { if (undo) st = JSON.parse(undo.s); undo = null; tool = ''; }
       else tool = d.tool === 'ask' ? 'ask' : '';
       render(1);
@@ -485,6 +510,6 @@
   if (hot && hot.snapshot) hot.snapshot(() => st);
   const start = d => { load(d && d.b ? d : null); render(1); dispatchEvent(new Event('sp-start')); };
   if (hot && hot.ready) hot.ready(start); else start(hot && hot.data);
-  window.SPA = { route, day, rec, locked, fmt, COL, put, face, art, medal, setup, equip, take, combine, edit, ally, rearm, openPick, mateForm, catWarn, slots: SLOT, catHolder, vText, target, trial, rank, mix, enchLabel, enchIds: ENCHD, get last() { return last; }, get sel() { return st.sel; }, inCombo, comboSum, comboSize, byHand, tm };
+  window.SPA = { route, day, rec, locked, fmt, COL, put, face, art, medal, setup, equip, take, combine, edit, ally, rearm, openPick, mateAll, mall, mateForm, catWarn, slots: SLOT, catHolder, vText, target, trial, rank, mix, enchLabel, enchIds: ENCHD, get last() { return last; }, get sel() { return st.sel; }, inCombo, comboSum, comboSize, byHand, tm };
   route();
 })();

@@ -64,7 +64,7 @@
     const diff = Object.keys(OPT).filter(k => o[k] !== OPT[k][1][0][0]).map(k => `${OPT[k][0]}：${OPT[k][1].find(x => x[0] === o[k])[1]}`), nfx = Object.keys(o.fx).length;
     put($('g-in'), `<h2>最適装備を探す</h2><p class="ld">キャラを選ぶと、ダメージがいちばん大きくなる装備一式を計算します。</p>
       <div class="stp"><h3><i>1</i>キャラ<span><b>${name}</b><br>${E.EL[c.el]}・★${c.r}・${c.role}</span></h3><div class="fcs" role="group" aria-label="装備を探すキャラ">${SP.chars.map(x => `<button data-gc="${x.id}" aria-pressed="${x.id === s.id}" aria-label="${esc(x.n)}" title="${esc(x.n)}" style="--c:${A.COL[x.el]}"${A.locked(x.id) ? ' disabled' : ''}>${A.face(x.id)}</button>`).join('')}<button class="all" data-gp="main" aria-haspopup="dialog" aria-label="名前つきの一覧から選ぶ">一覧</button></div></div>
-      <div class="stp"><h3><i>2</i>味方<span>空でも計算できます</span></h3><div class="mates">${s.b.allies.map((a, i) => { const x = a.char && E.CM.get(a.char); return `<button data-gp="${i}" aria-haspopup="dialog"${x ? ` style="--c:${A.COL[x.el]}"` : ' class="none"'}>${x ? A.face(x.id) : '<i>＋</i>'}<span><small>味方 ${i + 1}</small><b>${x ? esc(E.shortName(x)) : '選ぶ'}</b></span></button>`; }).join('')}</div>${mates(s)}</div>
+      <div class="stp"><h3><i>2</i>味方${A.mateAll() || '<span>空でも計算できます</span>'}</h3><div class="mates">${s.b.allies.map((a, i) => { const x = a.char && E.CM.get(a.char); return `<button data-gp="${i}" aria-haspopup="dialog"${x ? ` style="--c:${A.COL[x.el]}"` : ' class="none"'}>${x ? A.face(x.id) : '<i>＋</i>'}<span><small>味方 ${i + 1}</small><b>${x ? esc(E.shortName(x)) : '選ぶ'}</b></span></button>`; }).join('')}</div>${mates(s)}</div>
       <div class="stp"><h3><i>3</i>使う技<span>${n ? `${s.ex < 0 ? '' : '1周分・'}${n}回` : 'まだ入っていません'}</span></h3>
         <div class="seg" role="group" aria-label="使う技の決め方">${seg.map(([i, t]) => `<button data-gr="${i}" aria-pressed="${s.ex === i}">${t}</button>`).join('')}<button data-gb="own" aria-pressed="${s.ex < 0}">自分で決める</button></div>
         ${s.ex >= 0 ? `<p class="ord">${s.l[s.ex].t ? `<b>${s.l[s.ex].t}</b>` : ''}${s.l[s.ex].o}</p>` : `${moves()}${s.combo['@res'] !== undefined ? `<p class="note">共振は、計算機で決めた${s.combo['@res']}回で計算します。</p>` : ''}`}</div>
@@ -140,6 +140,7 @@
     const t = e.target.closest('button'); if (!t || t.disabled) return; const d = t.dataset, s = now();
     if (d.gc) { if (d.gc !== s.id) { own = ''; A.take(d.gc); } }
     else if (d.gp) A.openPick(d.gp === 'main' ? 'main' : +d.gp);
+    else if (d.mall) A.mall(d.mall);
     else if (d.gr) { if (+d.gr === s.ex) return; if (s.ex < 0 && some(s.combo)) mine[s.id] = s.combo; own = ''; A.combine(s.l[d.gr].k); }
     else if (d.ga || d.gd) { const i = d.ga || d.gd, k = { ...s.combo }, n = (k[i] || 0) + (d.ga ? 1 : -1); if (n > 0) k[i] = n; else delete k[i]; own = s.id; A.combine(some(k) ? k : {}); }
     else if (d.gs === 'undo') { const l = past.was; past = null; A.rearm(l); }
