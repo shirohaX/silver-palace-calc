@@ -204,6 +204,8 @@
     if (locked(id) || id === st.cur) return;
     const at = st.allies.findIndex(a => a.char === id), con = at >= 0 && +st.allies[at].con, b = me();
     if (at >= 0) st.allies[at] = { ...ally(st.cur), con: +b.con || 0, suit: E.suitOf(b) || '', mot: b.mot.id, ref: b.mot.ref, rev: b.rev.id, cats: b.cats.filter(k => k && !(st.b[id] || { cats: [] }).cats.includes(k)) };
+    /* 残りの味方が持つ「発動中の効果」の番号（al0_…）も、入れ替わった枠に合わせる。その人を計算するとき、その人がいた枠には、計算していたキャラが入る */
+    if (at >= 0) st.allies.forEach((a, m) => { const o = m !== at && a.char && st.b[a.char]; if (o) o.fx = Object.fromEntries(Object.entries(o.fx || {}).map(([k, v]) => [k.replace(/^al(\d)_/, (t, i) => +i === at ? `al${m}_` : +i === m ? `al${at}_` : t), v])); });
     st.cur = id; st.sel = ''; st.combo = {}; if (con) me().con = con;
   }
 

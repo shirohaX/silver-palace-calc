@@ -130,7 +130,9 @@
     /* 1件を、4人とも engine.js で計算し直す。b は計算機に入れる形（味方の効果の数は、元の設定のまま） */
     function rate(g) {
       const { bs, give } = seat(g), l = hurt(bs), v = sum(l), me = mine ? l[0] : score(bs[0], combo, foe, facts0[0]), eff = give[0].S.ultChargeEff, fx = { ...Object.fromEntries(Object.entries(b.fx || {}).filter(([k]) => !GEAR.test(k))), ...Object.fromEntries(Object.entries(me.fx).filter(([k]) => GEAR.test(k))) };
-      return { v, goal: goal(v, me.v, eff), own: me.v, eff, hits: l.map(({ id, v }, i) => ({ id, v, eff: give[aim[i]].S.ultChargeEff, need: needs[aim[i]] })), b: { ...g, fx }, R: me.R, fx, notes: me.notes.concat(give[0].l.filter(y => y.f.s === 'allies' || y.f.s === 'same')) };
+      /* al＝味方の効果の数を、計算機の初期値（最大）と違う物だけ、キャラごとに { 味方: { al0_ のあとの名前: 数 } } */
+      const al = {}; Object.entries(bs[0].fx).forEach(([k, n]) => { const m = /^al(\d)_(.*)$/.exec(k); if (!m) return; const i = +m[1] + 1, y = WORN.test(m[2]) && give[i].l.find(y => suffix(y.f) === m[2]), f = y && y.f; if (f && (f.fixed || f.count || !reach(f, el[i], el[0]) || n === (f.off ? 0 : f.def ?? f.m))) return; (al[P[i].b.char] ||= {})[m[2]] = n; });
+      return { v, al, goal: goal(v, me.v, eff), own: me.v, eff, hits: l.map(({ id, v }, i) => ({ id, v, eff: give[aim[i]].S.ultChargeEff, need: needs[aim[i]] })), b: { ...g, fx }, R: me.R, fx, notes: me.notes.concat(give[0].l.filter(y => y.f.s === 'allies' || y.f.s === 'same')) };
     }
     return { base: base.bs[0], mine, wake, part, all, goal, rate, need: needs[0], aim: aim.map(j => P[j].b.char) };
   }
@@ -176,7 +178,7 @@
       for (const x of l.sort((p, q) => q.v - p.v).slice(0, n ? 1 : 2)) { const r = yield* solve(x.g, 1); if (r.v > top.v * (1 + 1e-6)) { top = yield* solve(r.g); up = true; break; } }
     }
     if (value(now) > top.v * (1 + 1e-9) && !who.some(j => limit(j)) && !ult) { const r = yield* solve(now); if (r.v > top.v) top = r; } /* いまの装備の方が高ければ、そこからも探す */
-    const gear = top.g.map((x, j) => { if (!x) return null; const [y, k, q] = view(top.g, j); return { ...x, fx: Object.fromEntries(Object.entries(crew(y, k, q).rate(y).fx).filter(([k]) => GEAR.test(k))) }; }); /* fx＝自分の技で発動できず、数えなかった効果 */
+    const gear = top.g.map((x, j) => { if (!x) return null; const [y, k, q] = view(top.g, j), r = crew(y, k, q).rate(y); return { ...x, al: r.al, fx: Object.fromEntries(Object.entries(r.fx).filter(([k]) => GEAR.test(k))) }; }); /* fx＝自分の装備の効果のうち、数えた数が初期値と違う物、al＝味方の効果の分（rate） */
     return { v: top.v, gear, slots: Object.fromEntries(who.filter(i => i).map(i => [i - 1, formOf(top.g[i])])), none: [...none].sort() };
   }
   const near1 = (a, b) => Math.abs(a / b - 1) < 1e-9;
