@@ -12,7 +12,7 @@
   /* ---- 画像に入れる内容 ---- */
   const levels = b => [`Lv.${parseInt(b.lv, 10)}`, `心象深度${ROM[b.con]}`, `スキルレベル ${['basic', 'skill', 'ult', 'chain'].map(k => b.sk[k]).join('/')}`, `装備★${b.gear[0].ra}・Lv.${b.gear[0].lv}`];
   const mates = b => { const l = b.allies.filter(a => a.char); return l.length ? l.map(a => E.shortName(E.CM.get(a.char)) + (a.con ? `（心象深度${ROM[a.con]}）` : '')) : ['なし']; };
-  const enemy = (b, el) => { const e = b.enemy; return [`Lv.${e.lv}`, `防御${fmt(e.def)}`, `${E.EL[el]}耐性${e.res[el] ?? 10}%`, `共振耐性${e.abn}%`, e.env && '攻撃力+30%（長期課題）', e.stun && 'ブレイク中'].filter(Boolean); };
+  const enemy = (b, ...el) => { const e = b.enemy; return [`Lv.${e.lv}`, `防御${fmt(e.def)}`, ...new Set(el.map(x => `${E.EL[x]}耐性${e.res[x] ?? 10}%`)), `共振耐性${e.abn}%`, e.env && '攻撃力+30%（長期課題）', e.stun && 'ブレイク中'].filter(Boolean); };
   const gearOf = b => {
     const m = E.MM.get(b.mot.id), s = E.suitOf(b), r = E.RM.get(String(b.rev.id));
     return [['モーティヴ', m ? `★${m.r} ${m.n}` : 'なし', m ? `Lv.${parseInt(b.mot.lv, 10)}・共感${b.mot.ref}` : ''], s ? ['装備セット', E.SM.get(s).n, '4部位'] : ['装備', b.gear.some(g => g.suit) ? '部位ごとに別のセット' : 'なし', '', b.gear.map((g, i) => `${A.slots[i]}：${g.suit ? E.SM.get(g.suit).n : 'なし'}`)],
@@ -22,13 +22,22 @@
   const swap = b => b.allies.some(a => { if (!a.char) return false; const o = A.ally(a.char), k = z => JSON.stringify([z.suit, z.rev, z.mot, z.ref, z.cats.filter(Boolean)].map(String)); return k(a) !== k(o); }) && '味方の装備は変更あり';
   const man = b => Object.values(b.man).some(Boolean) && '手動補正あり';
   const base = (b, c) => ({ id: c.id, el: c.el, name: E.shortName(c), tag: `${E.EL[c.el]}・★${c.r}・${c.role}`, gear: gearOf(b), add: adds(b) });
+  /* 編成の全員の装備をまとめて選んだとき。4人分の装備を並べる */
+  function four(s, y) {
+    const o = F.opt, { gear, none } = F.shown.plan, nm = i => E.shortName(E.CM.get(i)), sup = i => /支援|回復/.test(E.CM.get(i).role), hit = i => (y.hits.find(h => h.id === i) || { v: 0 }).v, l = Object.keys(gear).sort((a, b) => hit(b) - hit(a) || a - b), at = l.filter(i => !sup(i)), of = i => i === s.id ? y.b : { ...s.team.find(p => p && p.b.char === i).b, ...gear[i] };
+    return { id: 'team', name: nm(s.id), tag: l.map(nm).join('・'), kind: 'gear', title: `${l.length}人の最適装備`, big: fmt(y.v), sub: `${at.map(nm).join('と')}の${at.length > 1 ? '合計' : ''}ダメージ（期待値）`, mark: s.held.length ? `1位の${(y.v / F.shown.top * 100).toFixed(1)}%（${[...new Set(s.held.map(x => nm(x[0])))].map(n => `${n}の${s.held.filter(x => nm(x[0]) === n).map(x => SLOT[x[1]]).join('・')}`).join('、')}を固定）` : '調べた組み合わせの中で1位', add: [],
+      gear: l.map(i => { const b = of(i), g = gearOf(b); return [nm(i), g[1][1], '', [...g[1][3] || [], `モーティヴ：${g[0][1]}${b.mot.id ? `（共感${b.mot.ref}）` : ''}`, `啓示：${g[2][1]}`, ...b.cats.filter(Boolean).length ? [`触媒：${g[3][1]}`] : [], `追記：${adds(b).join('・')}`]]; }),
+      cond: [['技', ['それぞれの「ローテーション例」の1周分', s.odd.length && `${s.odd.map(nm).join('と')}は別の回数`].filter(Boolean)], ['育成', l.map(i => `${nm(i)} Lv.${parseInt(of(i).lv, 10)}${of(i).con ? `・心象深度${ROM[of(i).con]}` : ''}`)], ['敵', enemy(y.b, ...at.map(i => E.CM.get(i).el))],
+        ['設定', [o.mot === 'keep' && 'モーティヴは指定', o.cat === 'keep' && '触媒は指定', +o.ult && `必殺チャージ効率${Math.round(o.ult * 100)}%以上${none.length ? `（${none.map(nm).join('と')}は届かず）` : ''}`, o.foe === '1' && 'パリィと回避は必ず成功', Object.keys(o.fx).length && '効果の数え方を変更', l.some(i => man(of(i))) && '手動補正あり'].filter(Boolean)]],
+      note: '火力役と制圧役のダメージの合計が、いちばん大きくなる装備です。追記は最大の段階です。技の順番と効果の続く時間は見ていない、計算上の値です。', url: SITE };
+  }
   function gear() {
-    const s = F.now(), y = !F.busy && F.shown && F.shown.id === s.id && F.shown.cur.best; if (!y) return null;
+    const s = F.now(), y = !F.busy && F.shown && F.shown.id === s.id && F.shown.cur.best; if (!y) return null; if (s.full) return four(s, y);
     const c = E.CM.get(s.id), o = F.opt, n = SPBEST.reso(y.R, s.combo), k = Object.entries(s.combo).filter(x => x[0] !== '@res' && x[1] > 0), size = k.reduce((a, x) => a + x[1], 0), pin = Object.keys(F.shown.p), best = y.v / F.shown.all.best.v;
-    return { ...base(y.b, c), kind: 'gear', title: `${E.shortName(c)}の最適装備`, big: fmt(y.v), sub: `技${size}回${n > 0 ? `と共振${tm(n)}回` : ''}の合計ダメージ（期待値）`, mark: pin.length ? `1位の${(best * 100).toFixed(1)}%（${pin.map(x => SLOT[x]).join('・')}を固定）` : '調べた組み合わせの中で1位', addNote: '最大の段階',
+    return { ...base(y.b, c), kind: 'gear', title: `${E.shortName(c)}の最適装備`, big: fmt(y.v), sub: y.hits ? `${y.hits.map(h => E.shortName(E.CM.get(h.id))).join('と')}の合計ダメージ（期待値）` : `技${size}回${n > 0 ? `と共振${tm(n)}回` : ''}の合計ダメージ（期待値）`, mark: pin.length ? `1位の${(best * 100).toFixed(1)}%（${pin.map(x => SLOT[x]).join('・')}を固定）` : '調べた組み合わせの中で1位', addNote: '最大の段階',
       cond: [['技', k.map(([i, x]) => `${c.mv.find(m => m.id === i).n} ×${x}`)], ['味方', mates(s.b)], ['育成', levels(s.b)], ['敵', enemy(y.b, c.el)],
         ['設定', [o.mot === 'keep' && 'モーティヴは指定', o.cat === 'keep' && '触媒は指定', +o.ult && `必殺チャージ効率${Math.round(o.ult * 100)}%以上`, o.foe === '1' && 'パリィと回避は必ず成功', Object.keys(o.fx).length && '効果の数え方を変更', swap(s.b), man(s.b)].filter(Boolean)]],
-      note: `${/支援|回復/.test(c.role) ? '本人のダメージだけを最大にした結果です。' : ''}技の順番と効果の続く時間は見ていない、計算上の値です。`, url: SITE };
+      note: `${y.hits ? '味方の火力役と制圧役のダメージが、いちばん大きくなる装備です。味方の技は「ローテーション例」の1周分です。' : /支援|回復/.test(c.role) ? '本人のダメージだけを最大にした結果です。' : ''}技の順番と効果の続く時間は見ていない、計算上の値です。`, url: SITE };
   }
   function calc() {
     const R = A.last, b = A.setup().b, c = R.c, sel = A.sel, all = sel === '@combo', x = sel === '@res' ? R.res : R.moves.find(y => y.m.id === sel), v = k => all ? A.comboSum(R, k) : x[k], cs = A.inCombo(R).map(y => [`${y.m.n} ×${tm(y.k)}`, y.exp * y.k]).sort((p, q) => q[1] - p[1]);
@@ -117,7 +126,7 @@
   const srcOf = html => { const t = document.createElement('template'); t.innerHTML = html; const i = t.content.querySelector('img'); return i && i.getAttribute('src'); };
   async function make(m) {
     const logo = document.querySelector('svg.logo'), city = document.querySelector('.city img'), cv = document.createElement('canvas'), x = cv.getContext('2d'), used = new Map();
-    const all = { face: art }; [all.art, all.medal, all.logo] = await Promise.all([load(art ? A.art(m.id).slice(4, -1) : city && city.getAttribute('src')), load(srcOf(A.medal(m.el))), load(logo && 'data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(logo).replace(/ class="logo"/, ' width="894" height="399"')))]);
+    const all = { face: art }; [all.art, all.medal, all.logo] = await Promise.all([load(art ? A.art(m.id).slice(4, -1) : city && city.getAttribute('src')), load(m.el && srcOf(A.medal(m.el))), load(logo && 'data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(logo).replace(/ class="logo"/, ' width="894" height="399"')))]);
     /* 使う字だけフォントを読む（日本語のフォントは、字ごとに分かれて届く）。届かなければ、端末のフォントで描く */
     paint(x, m, all, false, used); await Promise.race([Promise.all([...used].map(([f, t]) => document.fonts.load(f, t).catch(() => 0))), new Promise(ok => setTimeout(ok, 5000))]);
     /* index.html を直接開いたとき（file://）は、画像を入れると書き出しを止められる。その場合は画像を外して描き直す */

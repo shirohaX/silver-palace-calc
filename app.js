@@ -27,6 +27,7 @@
   const build = (id, suit, rev, mot, add) => ({ ...legacy(id), mot: { id: mot, lv: '80b7', ref: 1 }, gear: SLOT.map(() => ({ suit, lv: 70, ra: 5, ref: 0 })), rev: { id: rev, ra: 5, st: 0, add: add.map(k => [k, !k || /Levels?$/.test(k) ? 0 : 1]) } });
   const fresh = id => { const r = rec(id); return build(id, ...r); };
   const ally = id => { const r = rec(id); return { char: id, con: 0, suit: r[0], mot: r[2], ref: 1, rev: r[1], cats: [] }; };
+  const join = id => ({ ...ally(id), con: +(st.b[id] || {}).con || 0 }); /* 味方に足すとき。心象深度は、キャラごとに1つ（計算するキャラのときに決めた深度を使う） */
   /* 旧初期値のまま触られていない項目だけを、新しい初期値へ置き換える。装備が全部空の味方にはおすすめを入れる */
   function migrate(s) {
     if (s.v < 4) toV4(s);
@@ -182,7 +183,7 @@
   }
   /* 味方3人を入れ替える。前からいる人の装備と深度は残し、新しい人にはおすすめ装備を入れる */
   function settle() {
-    const l = trio.map(id => id ? st.allies.find(a => a.char === id) || ally(id) : {}), same = l.every((a, i) => a.char === st.allies[i].char);
+    const l = trio.map(id => id ? st.allies.find(a => a.char === id) || join(id) : {}), same = l.every((a, i) => a.char === st.allies[i].char);
     shut(); if (!same) crew(l);
   }
   function crew(l) {
@@ -201,9 +202,9 @@
   /* 計算するキャラを替える。味方にいるキャラを選んだら、枠どうしを入れ替える */
   function choose(id) {
     if (locked(id) || id === st.cur) return;
-    const at = st.allies.findIndex(a => a.char === id), b = me();
-    if (at >= 0) st.allies[at] = { ...ally(st.cur), con: +b.con || 0, suit: E.suitOf(b) || '', mot: b.mot.id, ref: b.mot.ref, rev: b.rev.id };
-    st.cur = id; st.sel = ''; st.combo = {};
+    const at = st.allies.findIndex(a => a.char === id), con = at >= 0 && +st.allies[at].con, b = me();
+    if (at >= 0) st.allies[at] = { ...ally(st.cur), con: +b.con || 0, suit: E.suitOf(b) || '', mot: b.mot.id, ref: b.mot.ref, rev: b.rev.id, cats: b.cats.filter(k => k && !(st.b[id] || { cats: [] }).cats.includes(k)) };
+    st.cur = id; st.sel = ''; st.combo = {}; if (con) me().con = con;
   }
 
   function renderInputs(R) {
@@ -386,7 +387,7 @@
     else if (kind === 'rev') SP.rev.forEach(r => test(r.n, { rev: { ...b.rev, id: r.a } }, String(b.rev.id) === String(r.a), r.a));
     else if (kind === 'mot') SP.mot.filter(m => m.cl === E.CM.get(st.cur).cl).forEach(m => test(`★${m.r} ${m.n}`, { mot: { ...b.mot, id: m.id } }, b.mot.id === m.id, m.id));
     else if (kind === 'cat') E.CAT.filter(x => !cats.includes(x[0]) && !catHolder(x[0], 'me')).forEach(x => test(x[1], { cats: cats.map((y, j) => j === ci ? x[0] : y) }, false, x[0]));
-    else SP.chars.filter(c => c.id !== st.cur && !locked(c.id) && !st.allies.some(a => a.char === c.id)).forEach(c => test(E.shortName(c), { allies: st.allies.map((a, j) => j === ai ? ally(c.id) : a) }, false, c.id));
+    else SP.chars.filter(c => c.id !== st.cur && !locked(c.id) && !st.allies.some(a => a.char === c.id)).forEach(c => test(E.shortName(c), { allies: st.allies.map((a, j) => j === ai ? join(c.id) : a) }, false, c.id));
     return list.sort((a, z) => z.d - a.d);
   }
   function compare() {
@@ -412,6 +413,7 @@
     if (k[0] === 'al') {
       const a = st.allies[k[1]];
       if (k[2] === 'cats') a.cats[k[3]] = v; else a[k[2]] = v;
+      if (k[2] === 'con' && a.char) (st.b[a.char] ||= fresh(a.char)).con = v; /* そのキャラを計算するときも、同じ深度にする */
       return;
     }
     let o = b; for (let i = 0; i < k.length - 1; i++) o = o[k[i]];
@@ -500,7 +502,18 @@
   /* 最適装備の探索（find.js）の口。setup＝いまの設定とコンボの写し、equip＝計算するキャラの装備一式（gear・rev・mot・cats・fx）を替える。どちらも写しを渡すので、互いに書き換わらない */
   const copy = x => JSON.parse(JSON.stringify(x));
   const setup = () => copy({ b: full(), combo: st.combo });
+  /* 味方の枠の3人を、計算機の設定の形（full() と同じ）にする。装備と心象深度は味方の枠の物、レベル・スキル・追記などは、そのキャラを計算機で開いたときの物。空の枠は null */
+  const squad = () => copy(st.allies.map(a => {
+    if (!a.char) return null; const b = st.b[a.char] || fresh(a.char), keep = (E.suitOf(b) || '') === (a.suit || '');
+    return { ...b, con: a.con, mot: { ...b.mot, id: a.mot || '', ref: a.ref || 1 }, gear: keep ? b.gear : b.gear.map(g => ({ ...g, suit: a.suit || '' })), rev: { ...b.rev, id: a.rev || '', add: a.rev ? b.rev.add : [] }, cats: (a.cats || []).filter(Boolean) };
+  }));
   function equip(o) { undo = null; tool = ''; Object.assign(me(), copy(o)); render(1); }
+  /* 編成の全員の装備一式を替える。l は { キャラ: { gear rev mot cats fx } か null（まだ開いていないキャラに戻す）}、allies は味方の枠（なければ l から作る）。元に戻すための、替える前の l と allies を返す */
+  function outfit(l, allies) {
+    const was = { l: Object.fromEntries(Object.keys(l).map(id => [id, st.b[id] ? (({ gear, rev, mot, cats, fx }) => copy({ gear, rev, mot, cats, fx }))(st.b[id]) : null])), allies: copy(st.allies) };
+    undo = null; tool = ''; for (const id in l) if (l[id]) st.b[id] = { ...st.b[id] || fresh(id), ...copy(l[id]) }; else if (id !== st.cur) delete st.b[id];
+    st.allies = copy(allies || st.allies.map(a => { const g = l[a.char]; return g ? { ...a, suit: E.suitOf(g) || '', mot: g.mot.id, ref: g.mot.ref, rev: g.rev.id, cats: g.cats } : a; })); render(1); return was;
+  }
   /* 「最適装備」のページからの操作。take＝キャラを替える、combine＝コンボを入れ替える、rearm＝味方3人の設定を入れ替える、edit＝計算機の入力欄1つ（data-p の名前）を書き換える */
   function take(id) { undo = null; tool = ''; pk = 'main'; choose(id); render(1); }
   function combine(k) { st.combo = copy(k); show(Object.values(st.combo).some(Boolean) ? '@combo' : ''); render(0); }
@@ -522,6 +535,6 @@
   if (hot && hot.snapshot) hot.snapshot(() => st);
   const start = d => { load(d && d.b ? d : null); render(1); dispatchEvent(new Event('sp-start')); };
   if (hot && hot.ready) hot.ready(start); else start(hot && hot.data);
-  window.SPA = { route, day, rec, locked, fmt, COL, put, face, art, medal, setup, equip, take, combine, edit, ally, rearm, openPick, mateAll, mall, mateForm, catWarn, slots: SLOT, catHolder, vText, target, trial, rank, mix, enchLabel, enchIds: ENCHD, it, get last() { return last; }, get sel() { return st.sel; }, inCombo, comboSum, comboSize, byHand, tm };
+  window.SPA = { route, day, rec, locked, fmt, COL, put, face, art, medal, setup, squad, outfit, equip, take, combine, edit, ally, rearm, openPick, mateAll, mall, mateForm, catWarn, slots: SLOT, catHolder, vText, target, trial, rank, mix, enchLabel, enchIds: ENCHD, it, get last() { return last; }, get sel() { return st.sel; }, inCombo, comboSum, comboSize, byHand, tm };
   route();
 })();

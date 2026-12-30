@@ -2,7 +2,7 @@
    go(b, combo, opt) を少しずつ進める（1回の next() で進み具合 0〜1 を返す。終わると結果を返す）。
      b      計算機の設定（app.js の full()。味方と敵を含む）
      combo  { 技のID: 回数 }。'@res' があれば共振の回数（手入力）、なければ溜まる量から自動
-     opt    mot 'mix'（★5は共感1、★4以下は共感5。初期値）か 'max'（全部共感5）か 'keep'（いまのモーティヴのまま）
+     opt    mot 'mix'（★5は共感1、★4以下は共感5。初期値）か 'min'（全部共感1）か 'max'（全部共感5）か 'keep'（いまのモーティヴのまま）
             cat 'find'（初期値）か 'keep'　ult 必殺チャージ効率の下限（1.4 なら140%。0は指定なし）　foe パリィと回避を、条件の回数だけ成功させるか
             fx { 効果の名前（keyOf）: 1（いつも最大まで数える）か 0（数えない）}　lim 候補を { suit rev mot ench cat: 番号の配列 } に絞る（画面で選んだ物の固定と、テストに使う。suit の '' は、部位ごとに別のセット）
    結果 { best 1位, suit rev mot 項目ごとの順位（それを使うときの最良の組み合わせ）, now いまの設定, top いまの設定で追記だけを最大にした物, calls 計算した回数 }。1件は { v 合計, b 計算機の設定, R 計算の結果, suit rev mot, fx }
@@ -10,6 +10,7 @@
    効果の数え方：装備の効果は、コンボの技で発動できるものだけを数える（update.js の WHEN）。溜まる数は、コンボの中で溜まる数まで。順番と続く時間は見ない。
    キャラ自身と味方の効果は、計算機の「発動中の効果」の設定のまま（どの装備でも同じなので、順位にはほとんど影響しない）。
    探し方：engine.js と同じ式を、同じ形のヒットごとにまとめた速い計算 value() で、セット×啓示×モーティヴの全部について、追記4枠と触媒の組み合わせを交互に選び直す。上位は、追記×触媒の全部の組み合わせを調べ、最後に engine.js で計算し直して順位を決める。
+   支援・回復役：opt.team に味方の設定とコンボを渡すと、本人ではなく、攻撃役（火力・制圧の味方）のダメージの合計で選ぶ（crew）。同点なら、必殺チャージ効率が必要量に届く物、本人のダメージが大きい物の順。
    部位ごとに別のセットを付ける場合（セット効果なし）も調べる。確かめ方は tests/best.js（小さな範囲での総当たりとの一致）。 */
 (function (root) {
   'use strict';
@@ -70,6 +71,117 @@
   }
   const score = (b, combo, opt, c) => { const s = settle(b, combo, opt, c), x = { ...b, fx: s.fx }, R = E.calc(x); return { v: total(R, combo), b: x, R, fx: s.fx, notes: s.notes }; };
 
+  /* ---- 支援・回復役 ---- 装備を、攻撃役のダメージの合計で選ぶ（2026-12-30の利用者の指示）。4人の合計で選ぶと、支援役にも火力用の装備が付くため、使わない（docs/SPEC.md）
+     opt.team は、味方の枠の順の [{ b 計算機の設定, k コンボ }]（空の枠は null）。本人の設定 b と同じ形。
+     装備の効果は、4人とも「自分の技で発動でき、自分のステータスが条件に届くもの」だけを数える。キャラ自身の効果は、計算機の「発動中の効果」のまま */
+  const ATK = /火力|制圧/, isAtk = id => ATK.test(E.CM.get(id).role), aims = team => (team || []).filter(p => p && isAtk(p.b.char)), suffix = f => f.id.replace(/^my_/, '');
+  const formOf = b => ({ char: b.char, con: b.con, suit: E.suitOf(b) || '', mot: b.mot.id || '', ref: b.mot.ref, rev: b.rev.id || '', cats: b.cats.filter(Boolean) }); /* 味方の枠に入れる形 */
+  const bareOf = b => ({ ...b, mot: { ...b.mot, id: '' }, gear: b.gear.map(g => ({ ...g, suit: '' })), rev: { ...b.rev, id: '', add: [] }, cats: [] }), pad = l => [...l, {}, {}, {}].slice(0, 3);
+  const reach = (f, from, to) => !(f.s === 'self' || (f.s === 'same' || f.s === 'sameall') && from !== to || (f.s === 'grav' || f.s === 'rad') && f.s !== to); /* 味方の効果 f が、属性 to のキャラに届くか（engine.js の effects と同じ） */
+  const WORN = /^(s\d|r\d|mx?\d|cat_)/; /* 味方の効果のうち、装備の分（al0_ のあとの名前） */
+  /* 利用者が「発動中の効果」で決めた数を、だれの効果かで分ける。先頭が本人、あとは味方の枠の順。装備の効果は、技とステータスから数え直すので入れない */
+  function setsOf(b, slot) {
+    const l = [{}, ...slot.map(() => ({}))];
+    Object.entries(b.fx || {}).forEach(([k, n]) => { const m = /^al(\d)_(.*)$/.exec(k), j = m ? slot.indexOf(+m[1]) + 1 : 0; if (m) { if (j && !WORN.test(m[2])) l[j][m[2]] = n; } else if (/^self_/.test(k)) l[0][k.slice(5)] = n; });
+    return l;
+  }
+  /* 装着者 x の装備が、ほかの人に配る効果の数。x の技と、x の最終ステータスで決める */
+  function given(x, k, opt, c0) {
+    const S = E.build({ ...x, fx: settle(x, k, opt, c0).fx }).S, kit = new Set([...x.cats, ...x.allies.flatMap(a => a.cats || [])]), c = { ...c0, S, suit: E.suitOf(x), has: y => kit.has(y) ? 1 : 0 }, rad = e => [x.char, ...x.allies.map(a => a.char)].filter(i => i && E.CM.get(i).el === e).length;
+    const l = E.ownFx(x).filter(f => isGear(f) && f.s !== 'self').map(f => { const j = f.mis ? { n: 0, w: '' } : f.count ? { n: rad(f.count), w: '' } : judge(f, c), q = [f.need, j.need].filter(Boolean), ok = q.every(([s, v, over]) => over ? S[s] > v + 1e-9 : S[s] >= v - 1e-9); return { f, ...j, m: j.n, n: ok ? j.n : 0, short: !ok }; });
+    return { S, l };
+  }
+  /* 必殺技を laps 周に1回出すのに要る、必殺チャージ効率。本人の技の回復量には効率が掛かり、味方の技の分は半分が効率なしで入る */
+  const charged = (id, k) => { const v = X.ue[id][1].split(' '); return E.CM.get(id).mv.reduce((a, m, i) => a + v[i] * (k[m.id] || 0), 0); };
+  function needUlt(id, k, team, laps) { const me = charged(id, k), sub = team.reduce((a, p) => a + (p ? charged(p.b.char, p.k) / 2 : 0), 0); return me > 0 ? Math.max(0, (X.ue[id][0] / laps - sub) / me) : 0; }
+  function crew(b, combo, opt) {
+    const slot = b.allies.map((a, i) => a.char && opt.team[i] ? i : -1).filter(i => i >= 0), P = [{ b, k: combo }, ...slot.map(i => opt.team[i])], sets = setsOf(b, slot), aim = P.map((p, j) => j).filter(j => isAtk(P[j].b.char)), mine = aim[0] === 0, el = P.map(p => E.CM.get(p.b.char).el), foe = { foe: opt.foe, fx: opt.fx };
+    const own = P.map((p, j) => Object.fromEntries(j ? Object.entries(p.b.fx || {}).filter(([k]) => /^self_/.test(k)) : Object.entries(sets[0]).map(([k, n]) => ['self_' + k, n]))); let facts0 = null;
+    /* 本人が g（装備）を付けたときの、4人の設定。味方どうしの効果でチャージ効率が変わるので、数え方は2回通す */
+    function seat(g) {
+      const Q = P.map((p, j) => j ? p.b : g), form = Q.map(formOf); let give, bs = Q.map((q, j) => ({ ...q, enemy: b.enemy, cats: q.cats.filter(Boolean), allies: pad(form.filter((_, i) => i !== j)), fx: { ...own[j] } }));
+      facts0 ||= bs.map((x, j) => facts(x, P[j].k, foe));
+      for (let t = 0; t < 2; t++) {
+        give = bs.map((x, j) => given(x, P[j].k, foe, facts0[j]));
+        bs = bs.map((x, j) => { const fx = { ...own[j] }, most = new Map(); let at = 0; P.forEach((_, i) => i !== j && give[i].l.forEach(y => y.f.key && reach(y.f, el[i], el[j]) && most.set(y.f.key, Math.max(most.get(y.f.key) || 0, y.n))));
+          P.forEach((_, i) => { if (i === j) return; const pre = `al${at++}_`; give[i].l.forEach(y => { fx[pre + suffix(y.f)] = y.f.key ? most.get(y.f.key) ?? 0 : y.n; }); Object.entries(sets[i]).forEach(([k, n]) => { fx[pre + k] = n; }); }); return { ...x, fx }; });
+      }
+      return { bs, give };
+    }
+    const hurt = bs => aim.map(j => ({ id: P[j].b.char, ...score(bs[j], P[j].k, foe, facts0[j]) })), needs = P.map((p, j) => [2, 1].map(n => needUlt(p.b.char, p.k, P.filter((_, i) => i !== j), n))), sum = l => l.reduce((a, x) => a + x.v, 0); if (opt.lite) return { v: g => sum(hurt(seat(g).bs)) }; /* lite＝攻撃役の合計だけが要るとき */
+    /* 探すとき用の速い計算。攻撃役の設定を1度だけ作り、支援役の装備が足すステータスだけを替えて、engine.js で計算する。同じ足し方なら、値を使い回す */
+    const base = seat(bareOf(b)), at = aim.filter(j => j).map(j => {
+      const s = settle(base.bs[j], P[j].k, foe, facts0[j]), x = { ...base.bs[j], fx: s.fx }, all = E.effects(x), e = E.enemyOf(x), mv = E.CM.get(x.char).mv.filter(m => P[j].k[m.id] > 0), have = new Map(); s.notes.forEach(y => y.f.key && have.set(y.f.key, y.n)); base.give.forEach((g, i) => i && i !== j && g.l.forEach(y => y.f.key && reach(y.f, el[i], el[j]) && have.set(y.f.key, Math.max(have.get(y.f.key) || 0, y.n))));
+      return { el: el[j], have, hit: v => { const man = { ...x.man }; for (const k in v) man[k] = (+man[k] || 0) + (E.FLAT.has(k) ? v[k] : v[k] * 100); const y = { ...x, man }, B = E.build(y, all); return total({ e, moves: mv.map(m => ({ m, ...E.moveDamage(y, B, m, e) })), res: E.resonance(B.c.el, B.S, e, x.char === '1008' && x.passive ? 2 : 0) }, P[j].k); } };
+    });
+    const zero = at.reduce((a, x) => a + x.hit({}), mine ? score(base.bs[0], combo, foe, facts0[0]).v : 0) || 1, kinds = [], known = new Map(), mem = new Map(), near = new Map();
+    const kind = v => { const k = JSON.stringify(v.map(o => Object.entries(o).sort())); if (!known.has(k)) { known.set(k, kinds.length); kinds.push(v); } return known.get(k); };
+    /* 装備1か所分（l は E.ownFx の効果）が、攻撃役それぞれに足すステータスの組の番号を返す関数。必要ステータスの条件があるものは、本人の最終ステータスで決める */
+    /* 本人の触媒 l がそろうと働き出す、味方の触媒の効果（金黄玉と異火塩は、ほかの人が付けた輝朝星と薔薇輝を働かせる） */
+    const wake = l => slot.flatMap((_, i) => { const x = base.bs[i + 1], has = k => l.includes(k) || base.bs.some((y, j) => j && y.cats.includes(k)) ? 1 : 0, c = { ...facts0[i + 1], S: base.give[i + 1].S, suit: E.suitOf(x) }; return E.ownFx({ ...bareOf(x), cats: x.cats }).filter(f => /^cat_/.test(f.id) && f.s !== 'self').map(f => ({ f, n: judge(f, { ...c, has }).n, q: [] })).filter(y => y.n > base.give[i + 1].l.find(z => z.f.id === y.f.id).n); });
+    function part(l, c, more = []) {
+      const fs = l.filter(f => isGear(f) && f.s !== 'self' && !f.mis).map(f => { const j = f.count ? { n: el.filter(e => e === f.count).length } : judge(f, c); return { f, n: j.n, late: j.late && ruleOf(f)[0], q: [f.need, j.need].filter(Boolean) }; }).filter(y => y.late || y.n > 0).concat(more);
+      const put = (o, y, n) => at.forEach((a, i) => { const k = Math.max(0, n - (y.f.key && a.have.get(y.f.key) || 0)); if (k && reach(y.f, el[0], a.el)) Object.entries(y.f.v).forEach(([s, v]) => { o[i][s] = (o[i][s] || 0) + v * k; }); }), fixed = fs.filter(y => !y.late && !y.q.length), loose = fs.filter(y => y.late || y.q.length), fresh = l => { const o = at.map(() => ({})); fixed.forEach(y => put(o, y, y.n)); l.forEach(([y, n]) => put(o, y, n)); return kind(o); }, one = fresh([]), seen = new Map();
+      return !loose.length ? () => one : stat => { const n = loose.map(y => y.q.every(([s, v, over]) => over ? stat(s) > v + 1e-9 : stat(s) >= v - 1e-9) ? y.late ? Math.min(y.f.m, Math.floor(y.late({ S: { atk: stat('atk') } }))) : y.n : 0), k = n.join(); if (!seen.has(k)) seen.set(k, fresh(loose.map((y, i) => [y, n[i]]))); return seen.get(k); };
+    }
+    function all(ids) { let k = 0; for (const i of ids) k = k * 4096 + i; let v = mem.get(k); if (v === undefined) { const o = at.map((_, i) => { const z = {}; for (const d of ids) for (const s in kinds[d][i]) z[s] = +((z[s] || 0) + kinds[d][i][s]).toFixed(9); return z; }), t = JSON.stringify(o.map(z => Object.entries(z).sort())); v = near.get(t); if (v === undefined) near.set(t, v = at.reduce((a, x, i) => a + x.hit(o[i]), 0)); mem.set(k, v); } return v; }
+    /* 選ぶ基準。攻撃役の伸びがほぼすべてで、同点のとき（差が0.1%未満）だけ、チャージ効率と本人のダメージで決まる */
+    const goal = (v, me, eff) => Math.max(1e-9, v / zero - 1 + 5e-4 * Math.min(1, needs[0][0] > 0 ? eff / needs[0][0] : 1) + (mine ? 0 : 1e-3 * me / zero));
+    /* 1件を、4人とも engine.js で計算し直す。b は計算機に入れる形（味方の効果の数は、元の設定のまま） */
+    function rate(g) {
+      const { bs, give } = seat(g), l = hurt(bs), v = sum(l), me = mine ? l[0] : score(bs[0], combo, foe, facts0[0]), eff = give[0].S.ultChargeEff, fx = { ...Object.fromEntries(Object.entries(b.fx || {}).filter(([k]) => !GEAR.test(k))), ...Object.fromEntries(Object.entries(me.fx).filter(([k]) => GEAR.test(k))) };
+      return { v, goal: goal(v, me.v, eff), own: me.v, eff, hits: l.map(({ id, v }, i) => ({ id, v, eff: give[aim[i]].S.ultChargeEff, need: needs[aim[i]] })), b: { ...g, fx }, R: me.R, fx, notes: me.notes.concat(give[0].l.filter(y => y.f.s === 'allies' || y.f.s === 'same')) };
+    }
+    return { base: base.bs[0], mine, wake, part, all, goal, rate, need: needs[0], aim: aim.map(j => P[j].b.char) };
+  }
+  /* 何人かの装備をまとめて選ぶ。基準は、攻撃役のダメージの合計。選ぶ人は、opt.all なら編成の全員、なければ本人と、ほかの支援・回復役。
+     1人ずつ、ほかの人の装備を固定して選び直し、全員が替わらなくなるまで続ける。支援、回復、攻撃役の順に選ぶ（火力役から選ぶと、支援役の効果と重なる装備で止まりやすい）。
+     止まったら、触媒・セット・啓示を人の間で入れ替えてから選び直し、良くなればまた続ける。無作為の20編成で、24通りの順番の全部から始めた中の最高と比べると、17編成は差が0.1%未満、最大で1.55%低い（2026-12-30）
+     { v 攻撃役の合計, gear [本人, 味方の枠1〜3] の設定（空の枠は null）, slots { 味方の枠: 味方の枠に入れる形 }, none チャージ効率の下限に届かなかった人の番号 }
+     opt.lims は、全員の分の固定 [本人, 味方の枠1〜3]。なければ、固定（lim）とチャージ効率の下限（ult）は本人だけに使う */
+  function* pair(b, combo, opt) {
+    const P = [{ b, k: combo }, ...opt.team], sets = [setsOf(b, [])[0], ...[0, 1, 2].map(i => setsOf(b, [i])[1])], who = [0, 1, 2, 3].filter(i => !i || P[i] && (opt.all || !isAtk(P[i].b.char))), { lim, lims, ult, all, ...rest } = opt, limit = j => lims ? lims[j] : j ? undefined : lim, wear = x => JSON.stringify([formOf(x), x.gear, x.rev.add]);
+    /* 番号 j の人から見た設定。g は4人の設定 */
+    const view = (g, j) => {
+      const l = [0, 1, 2, 3].filter(i => i !== j && P[i]), fx = j ? Object.fromEntries(Object.entries(P[j].b.fx || {}).filter(([k]) => /^self_/.test(k))) : b.fx; if (j) l.forEach((i, n) => Object.entries(sets[i]).forEach(([k, v]) => { fx[`al${n}_${k}`] = v; }));
+      return [{ ...g[j], fx, enemy: b.enemy, allies: j ? pad(l.map(i => formOf(g[i]))) : b.allies.map((a, i) => P[i + 1] ? formOf(g[i + 1]) : a) }, P[j].k, { ...rest, ult: j && !all ? 0 : ult, lim: limit(j), team: j ? [0, 1, 2].map(n => l[n] === undefined ? null : { b: g[l[n]], k: P[l[n]].k }) : [1, 2, 3].map(i => P[i] && { b: g[i], k: P[i].k }) }];
+    };
+    const turn = i => { const r = E.CM.get(P[i].b.char).role; return (ATK.test(r) ? 2e4 : /回復/.test(r) ? 1e4 : 0) + +P[i].b.char; }, order = who.slice().sort((i, j) => turn(i) - turn(j)), /* 支援、回復、攻撃役の順。だれを選んでいても同じ答えになるように、同じ役の中は番号の順 */ known = new Map(), none = new Set(), value = g => { const [x, k, q] = view(g, 0); return crew(x, k, { ...q, lite: 1 }).v(x); }; let done = 0;
+    const far = () => 1 - .5 ** (done / (order.length * 3)); /* 進み具合。何回かかるかは先に分からないので、だんだん1に近づける */
+    /* 1人ずつ選び直す。rough＝全員が1回ずつ選んで合計が上がらなければ、そこでやめる（見込みを調べるとき） */
+    function* solve(g, rough) {
+      let v = rough ? value(g) : 0;
+      for (let n = 0, calm = 0; n < order.length * 6 && calm < order.length; n++) {
+        const j = order[n % order.length], key = j + [0, 1, 2, 3].map(i => i === j || !P[i] ? '' : wear(g[i])).join(); let y = known.get(key);
+        if (!y) { const [x, k, q] = view(g, j); let z = null; none.delete(j);
+          for (const u of all && q.ult ? [q.ult, 0] : [q.ult]) { const it = go(x, k, { ...q, ult: u, brief: 1 }); let r; while (!(r = it.next()).done) yield far(); z = r.value.best; if (z) break; none.add(j); } /* 全員分を選ぶとき、チャージ効率の下限に届かない人は、下限なしで選ぶ */
+          done++; y = z ? { ...g[j], gear: z.b.gear, rev: z.b.rev, mot: z.b.mot, cats: z.b.cats } : g[j]; known.set(key, y); }
+        if (rough) { const h = g.map((z, i) => i === j ? y : z), w = wear(y) === wear(g[j]) ? v : value(h); if (w > v * (1 + 1e-6)) { calm = 1; v = w; } else calm++; g = h; } else if (wear(y) === wear(g[j])) calm++; else { g = g.map((z, i) => i === j ? y : z); calm = 1; }
+      }
+      return { v: value(g), g };
+    }
+    const now = P.map(p => p && p.b); let top = yield* solve(P.map((p, i) => p && (who.includes(i) ? { ...bareOf(p.b), mot: opt.mot === 'keep' ? p.b.mot : bareOf(p.b).mot, cats: opt.cat === 'keep' ? p.b.cats.filter(Boolean) : [] } : p.b)));
+    /* 止まったところから抜け出すための、入れ替えの案。2人の間でセット・啓示・触媒を入れ替える案と、使っている触媒を分け直す案 */
+    function* moves(g, first) {
+      const free = k => opt[k] !== 'keep', held = (i, k) => (limit(i) || {})[k];
+      for (const [x, i] of order.entries()) for (const j of order.slice(x + 1)) for (const ks of [['cats'], ['gear'], ['gear', 'cats'], ['gear', 'rev'], ['gear', 'rev', 'cats']]) {
+        if (ks.includes('cats') && !free('cat') || ks.includes('gear') && (held(i, 'suit') || held(j, 'suit')) || ks.includes('rev') && (held(i, 'rev') || held(j, 'rev'))) continue;
+        const of = (a, b) => ({ ...a, ...Object.fromEntries(ks.map(k => [k, k === 'rev' ? { ...a.rev, id: b.rev.id } : b[k]])) }); yield g.map((z, k) => k === i ? of(z, g[j]) : k === j ? of(z, g[i]) : z);
+      }
+      const all = order.flatMap(i => g[i].cats); if (!first || !free('cat') || all.length !== 6) return;
+      for (const i of order) for (const j of order) if (i !== j) for (let a = 1; a < 6; a++) for (let c = a + 1; c < 6; c++) { const mine = [all[0], all[a], all[c]], rest = all.filter(k => !mine.includes(k)); yield g.map((z, k) => z && order.includes(k) ? { ...z, cats: k === i ? mine : k === j ? rest : [] } : z); } /* 触媒は、3つずつ2人に付けるとパワーの上限になる。1つ目の触媒が付く人を i とすれば、同じ分け方は2度出ない */
+    }
+    for (let up = true, n = 0; up && n < 5; n++) {
+      up = false; const l = []; let t = 0; for (const g of moves(top.g, !n)) { const v = value(g); if (v > top.v * .97 && !near1(v, top.v) && !l.some(x => near1(x.v, v))) l.push({ v, g }); if (++t % 8 === 0) yield far(); }
+      for (const x of l.sort((p, q) => q.v - p.v).slice(0, n ? 1 : 2)) { const r = yield* solve(x.g, 1); if (r.v > top.v * (1 + 1e-6)) { top = yield* solve(r.g); up = true; break; } }
+    }
+    if (value(now) > top.v * (1 + 1e-9) && !who.some(j => limit(j)) && !ult) { const r = yield* solve(now); if (r.v > top.v) top = r; } /* いまの装備の方が高ければ、そこからも探す */
+    const gear = top.g.map((x, j) => { if (!x) return null; const [y, k, q] = view(top.g, j); return { ...x, fx: Object.fromEntries(Object.entries(crew(y, k, q).rate(y).fx).filter(([k]) => GEAR.test(k))) }; }); /* fx＝自分の技で発動できず、数えなかった効果 */
+    return { v: top.v, gear, slots: Object.fromEntries(who.filter(i => i).map(i => [i - 1, formOf(top.g[i])])), none: [...none].sort() };
+  }
+  const near1 = (a, b) => Math.abs(a / b - 1) < 1e-9;
+  const led = (b, opt) => !!opt.team && (isAtk(b.char) || aims(opt.team).length > 0), rate = (b, combo, opt) => led(b, opt) ? crew(b, combo, opt).rate(b) : score(b, combo, opt);
+
   /* ---- 速い計算 ---- ステータスを番号付きの配列に置き、装備の1か所ごとの増分を足す */
   function table() {
     const ix = {}, names = [], id = k => ix[k] ??= names.push(k) - 1;
@@ -114,9 +226,10 @@
   const fits = (o, m, id, el) => o.any ? o.any.some(x => fits(x, m, id, el)) : (!o.k || o.k.includes(m.k)) && (!o.id || o.id.includes(id)) && (!o.ty || o.ty.includes(m.t)) && (!o.el || o.el === el);
 
   function* go(b, combo, opt = {}) {
-    b = { ...b, cats: b.cats.filter(Boolean) }; const me = E.CM.get(b.char), T = table(), I = k => T.id(k), c0 = facts(b, combo, opt), mate = mateFx(b), loc = [], MIN = opt.ult || 0, find = opt.cat !== 'keep', only = (k, l, id) => opt.lim && opt.lim[k] ? l.filter(x => opt.lim[k].map(String).includes(String(id(x)))) : l;
+    b = { ...b, cats: b.cats.filter(Boolean) }; const aid = led(b, opt) ? crew(b, combo, opt) : null; if (aid) b = { ...b, fx: aid.base.fx }; const me = E.CM.get(b.char), T = table(), I = k => T.id(k), c0 = facts(b, combo, opt), mate = mateFx(b), loc = [], MIN = opt.ult || 0, find = opt.cat !== 'keep', only = (k, l, id) => opt.lim && opt.lim[k] ? l.filter(x => opt.lim[k].map(String).includes(String(id(x)))) : l;
     const allyCat = b.allies.flatMap(a => a.char ? (a.cats || []).filter(Boolean) : []), power = b.allies.reduce((a, x) => a + (x.char ? COST[(x.cats || []).filter(Boolean).length] : 0), 0);
     const g0 = b.gear.map(g => ({ lv: g.lv || 70, ra: g.ra || 5, ref: g.ref || 0 })), wearSuit = (s, l) => ({ gear: g0.map((g, i) => ({ ...g, suit: l ? l[i] : s })) });
+    const gives = (o, c, more) => aid ? aid.part(E.ownFx({ ...bareOf(b), ...o }), c || c0, more) : null; /* 攻撃役に配る効果 */
     const probe = (o, pre) => E.effects({ ...b, mot: { id: '', ref: 1 }, gear: b.gear.map(() => ({ suit: '' })), rev: { id: '', add: [] }, cats: [], ...o }).filter(f => f.id.startsWith(pre) && !f.ally);
     /* 1か所分の増分。v 足す値 [番号, 値]、q 条件が付くもの（必要ステータスと変換） */
     function part(fs, stat = [], c = c0) {
@@ -131,42 +244,43 @@
     }
     const top = k => SP.ench[k].length - 1;
     /* セット（と、部位ごとに別のセット）・啓示・モーティヴ・触媒の候補 */
-    const suits = only('suit', SP.suits, s => s.id).map(s => ({ id: s.id, o: wearSuit(s.id), ...part(probe(wearSuit(s.id), 'my_s'), [0, 1, 2, 3].flatMap(i => E.gearStat({ ...g0[i], suit: s.id }, i))) }));
-    const revs = only('rev', SP.rev, r => r.a).map(r => { const o = { id: r.a, ra: b.rev.ra || 5, st: b.rev.st || 0, add: [] }, st = [[r.mk, r.mv[o.ra]], [r.sk, r.sv[o.ra][o.st]]]; return { id: r.a, o, p: ['', '2'].map(s => part(probe({ rev: o }, 'my_r'), st, { ...c0, suit: s })) }; }); /* p[1] は、奉仕と保護を付けたとき（魔犬の呪い） */
-    const mots = only('mot', SP.mot, m => m.id).filter(m => m.cl === me.cl && (opt.mot !== 'keep' || m.id === b.mot.id)).map(m => { const o = { id: m.id, lv: b.mot.lv, ref: opt.mot === 'keep' ? b.mot.ref : opt.mot === 'max' || m.r < 5 ? m.p.length : 1 }; return { id: m.id, o, ba: E.build({ ...b, mot: o }).S.baseAtk, ...part(probe({ mot: o }, 'my_m'), [[m.sub[0], m.sub[1][Math.min(o.ref, m.sub[1].length) - 1]]]) }; });
-    if (!mots.length) mots.push({ id: '', o: { ...b.mot, id: '' }, ba: E.build({ ...b, mot: { ...b.mot, id: '' } }).S.baseAtk, v: [], q: [] });
+    const suits = only('suit', SP.suits, s => s.id).map(s => ({ id: s.id, o: wearSuit(s.id), g: gives(wearSuit(s.id), { ...c0, suit: s.id }), ...part(probe(wearSuit(s.id), 'my_s'), [0, 1, 2, 3].flatMap(i => E.gearStat({ ...g0[i], suit: s.id }, i))) }));
+    const revs = only('rev', SP.rev, r => r.a).map(r => { const o = { id: r.a, ra: b.rev.ra || 5, st: b.rev.st || 0, add: [] }, st = [[r.mk, r.mv[o.ra]], [r.sk, r.sv[o.ra][o.st]]]; return { id: r.a, o, g: gives({ rev: o }), p: ['', '2'].map(s => part(probe({ rev: o }, 'my_r'), st, { ...c0, suit: s })) }; }); /* p[1] は、奉仕と保護を付けたとき（魔犬の呪い） */
+    const mots = only('mot', SP.mot, m => m.id).filter(m => m.cl === me.cl && (opt.mot !== 'keep' || m.id === b.mot.id)).map(m => { const o = { id: m.id, lv: b.mot.lv, ref: opt.mot === 'keep' ? b.mot.ref : opt.mot === 'min' ? 1 : opt.mot === 'max' || m.r < 5 ? m.p.length : 1 }; return { id: m.id, o, g: gives({ mot: o }), ba: E.build({ ...b, mot: o }).S.baseAtk, ...part(probe({ mot: o }, 'my_m'), [[m.sub[0], m.sub[1][Math.min(o.ref, m.sub[1].length) - 1]]]) }; });
+    if (!mots.length) mots.push({ id: '', o: { ...b.mot, id: '' }, g: gives({}), ba: E.build({ ...b, mot: { ...b.mot, id: '' } }).S.baseAtk, v: [], q: [] });
     const own = find ? only('cat', E.CAT.map(x => x[0]), k => k).filter(k => !allyCat.includes(k)) : b.cats, catPart = l => part(probe({ cats: l }, 'cat_'), [], { ...c0, has: k => l.includes(k) || allyCat.includes(k) ? 1 : 0 });
     const pick = (l, n) => { const out = [[]]; for (const x of l) for (const s of out.slice()) if (s.length < n) out.push([...s, x]); return out; };
     if (find) own.forEach(k => part(probe({ cats: [k] }, 'cat_'), [], { ...c0, has: () => 1 })); else catPart(own); /* 番号と、技だけに効く効果を先に登録する */
     const { value, B } = engine(b, combo, T, loc), N = () => T.n;
     Object.keys(B.S).forEach(k => /^(_|hp$|atk$|def$|level$|baseAtk$)/.test(k) || I(k)); Object.keys(SP.ench).forEach(I);
-    const len = N(), base = new Float64Array(len); T.names.forEach((k, i) => { base[i] = B.S[k] || 0; }); const V = new Float64Array(len), iC = I('critRate'), iA = I('atkPct'), iB = I('breakBoost'), iM = I('ampMult'), iU = I('ultChargeEff');
+    const len = N(), base = new Float64Array(len); T.names.forEach((k, i) => { base[i] = B.S[k] || 0; }); const V = new Float64Array(len), iC = I('critRate'), iA = I('atkPct'), iB = I('breakBoost'), iM = I('ampMult'), iU = I('ultChargeEff'), iF = I('flatAtk');
     let calls = 0;
     /* 1件の計算。条件の順番は engine.js の build と同じ */
-    function run(B0, q, ba, a1, a2) {
+    function run(B0, q, ba, a1, a2, x, cg) {
       calls++; V.set(B0); for (const x of a1) V[x[0]] += x[1]; for (const x of a2) V[x[0]] += x[1];
       if (q.length) {
         for (const x of q) if (x.conv === 'bb2crit') V[iC] += Math.min(.096, Math.max(0, (V[iB] - 180) * .0012)); else if (x.conv === 'bb2amp') V[iM] += Math.min(.192, Math.max(0, (V[iB] - 300) * .0024));
         for (const x of q) if (x.need && (x.need[2] ? V[x.need[0]] > x.need[1] + 1e-9 : V[x.need[0]] >= x.need[1] - 1e-9)) for (const y of x.l) V[y[0]] += y[1];
         for (const x of q) if (x.conv === 'crit2atk') V[iA] += Math.min(.16, V[iC]);
       }
-      return MIN && V[iU] < MIN - 1e-9 ? 0 : value(V, ba);
+      if (MIN && V[iU] < MIN - 1e-9) return 0; const v = value(V, ba); if (!aid || !x) return v;
+      const stat = k => k === 'atk' ? Math.max(0, ba * (1 + V[iA]) + V[iF]) : V[I(k)]; return aid.goal(aid.all([x.s.g(stat), x.r.g(stat), x.m.g(stat), cg(stat)]) + (aid.mine ? v : 0), v, V[iU]);
     }
     const sum = (...l) => { const a = Float64Array.from(base); for (const p of l) for (const [i, x] of p.v) a[i] += x; return a; };
     /* 追記と触媒は、合計に効くものだけに絞ってから、組み合わせを作る */
     const mid = [[iC, .3], [I('ampRate'), .3], [I('critDmg'), .3], [iM, .3]], v0 = run(base, [], mots[0].ba, mid, []) || 1, needs = new Set([...suits, ...revs.flatMap(r => r.p)].flatMap(p => p.q.flatMap(x => x.need ? [x.need[0]] : x.conv === 'crit2atk' ? [iC] : x.conv ? [iB] : [])));
     const moves = l => { const keep = V.slice(); V.set(base); for (const x of mid) V[x[0]] += x[1]; for (const x of l) V[x[0]] += x[1]; const r = value(V, mots[0].ba); V.set(base); for (const x of mid) V[x[0]] += x[1]; const z = value(V, mots[0].ba); V.set(keep); return Math.abs(r / z - 1) > 1e-7; };
-    const ENCH = only('ench', Object.keys(SP.ench), k => k).filter(k => k === 'ultChargeEff' ? MIN || needs.has(iU) : needs.has(I(k)) || moves([[I(k), SP.ench[k][top(k)]]]));
+    const ENCH = only('ench', Object.keys(SP.ench), k => k).filter(k => k === 'ultChargeEff' ? aid || MIN || needs.has(iU) : needs.has(I(k)) || moves([[I(k), SP.ench[k][top(k)]]]));
     const EV = ENCH.map(k => [I(k), SP.ench[k][top(k)]]), SIZE = Math.min(4, ENCH.length);
     const room = Math.max(0, COST.findLastIndex(x => x + power <= POWER)), useful = own.filter(k => { const p = catPart([k]); return p.v.length && moves(p.v) || ['sb', 'rh'].includes(k); }); /* sb・rh は、相手の触媒がそろったときだけ働く */
-    const cats = (find ? pick([...useful, ...['gt', 'bs'].filter(k => own.includes(k) && !useful.includes(k))], Math.min(3, room)) : [own]).map(l => ({ l, v: catPart(l).v })).filter((x, i, a) => i === a.findIndex(y => JSON.stringify(y.v) === JSON.stringify(x.v) && y.l.length <= x.l.length)); /* 効き目が同じなら、数の少ない方だけ残す */
+    const cats = (find ? pick([...useful, ...['gt', 'bs'].filter(k => own.includes(k) && !useful.includes(k))], Math.min(3, room)) : [own]).map(l => { const more = aid ? aid.wake(l) : []; return { l, v: [...catPart(l).v, ...more.flatMap(({ f, n }) => Object.entries(f.v).map(([k, x]) => [I(k), x * n]))], g: gives({ cats: l }, { ...c0, has: k => l.includes(k) || allyCat.includes(k) ? 1 : 0 }, more) }; }).filter((x, i, a) => i === a.findIndex(y => JSON.stringify(y.v) === JSON.stringify(x.v) && y.l.length <= x.l.length)); /* 効き目が同じなら、数の少ない方だけ残す */
     /* 部位ごとに別のセット：1部位ずつ、合計に効くサブステータスだけを組み合わせる。4部位の1つでも違えばセット効果はない */
     const slot = [0, 1, 2, 3].map(i => { const seen = new Map(); SP.suits.forEach(s => { if (!seen.has(s.sub[i])) seen.set(s.sub[i], s.id); }); const l = [...seen].filter(([k]) => /^el_/.test(k) ? moves([[I(k), .2]]) : k === 'ultChargeEff' ? MIN || needs.has(iU) : k in B.S && (needs.has(I(k)) || moves([[I(k), .2]])) || !/^(hp|def|heal|flatHp)/.test(k) && moves([[I(k), .2]])); return l.length ? l : [[...seen][0]]; });
-    const mixed = slot.reduce((a, l) => a.flatMap(x => l.map(y => [...x, y])), [[]]).map(l => { const ids = l.map(x => x[1]), k = l.map(x => x[0]); if (ids.every(x => x === ids[0])) { const o = SP.suits.find(s => s.id !== ids[0] && s.sub[0] === k[0]); if (!o) return null; ids[0] = o.id; } return { id: '', o: wearSuit('', ids), ...part([], [0, 1, 2, 3].flatMap(i => E.gearStat({ ...g0[i], suit: ids[i] }, i))) }; }).filter(Boolean);
+    const mixed = slot.reduce((a, l) => a.flatMap(x => l.map(y => [...x, y])), [[]]).map(l => { const ids = l.map(x => x[1]), k = l.map(x => x[0]); if (ids.every(x => x === ids[0])) { const o = SP.suits.find(s => s.id !== ids[0] && s.sub[0] === k[0]); if (!o) return null; ids[0] = o.id; } return { id: '', o: wearSuit('', ids), g: gives({}), ...part([], [0, 1, 2, 3].flatMap(i => E.gearStat({ ...g0[i], suit: ids[i] }, i))) }; }).filter(Boolean);
     const S = [...suits, ...opt.lim && opt.lim.suit && !opt.lim.suit.includes('') ? [] : mixed], size = S.length * revs.length * mots.length;
     /* 1組のセット・啓示・モーティヴ。追記 e（ENCH の番号の並び）と触媒 c（cats の番号）を選ぶ */
     const tri = (s, r, m) => { const rp = r.p[s.id === '2' ? 1 : 0]; return { s, r, m, B0: sum(m, s, rp), q: [...m.q, ...s.q, ...rp.q], v: -1, e: null, c: 0 }; };
-    const at = (x, e, c) => run(x.B0, x.q, x.m.ba, e.map(i => EV[i]), cats[c].v);
+    const at = (x, e, c) => run(x.B0, x.q, x.m.ba, e.map(i => EV[i]), cats[c].v, x, cats[c].g);
     /* 良くなる替え方がなくなるまで直す：追記を1つずつ、触媒は全部の組み合わせ。deep は、追記を2つ同時に替えることも試す（会心率と会心ダメージのように、組で効くものがあるため） */
     function tune(x, e, c, deep) {
       let v = at(x, e, c); const try1 = (f, d) => { const w = at(x, f, d); if (w > v * (1 + 1e-12)) { v = w; e = f; c = d; return true; } return false; };
@@ -180,7 +294,7 @@
     }
     /* 1. 出発点：会心寄り・共振会心寄り・制圧寄り・攻撃力寄りから、1か所ずつ替えて良くした形を作る */
     const fill = l => { const o = l.map(k => ENCH.indexOf(k)).filter(i => i >= 0); for (let i = 0; o.length < SIZE; i++) if (!o.includes(i)) o.push(i); return o.slice(0, SIZE); }, sets = new Map(), note = x => { if (x.e) sets.set([...x.e].sort().join() + '/' + x.c, [x.e, x.c]); };
-    const starts = [['critRate', 'critDmg', 'atkPct'], ['ampRate', 'ampMult', 'atkPct'], ['stunDmgBonus', 'atkPct', 'allSkillLevels'], ['atkPct', 'allSkillLevels', 'critRate']].map(fill), tops = [];
+    const starts = [['critRate', 'critDmg', 'atkPct'], ['ampRate', 'ampMult', 'atkPct'], ['stunDmgBonus', 'atkPct', 'allSkillLevels'], ['atkPct', 'allSkillLevels', 'critRate'], ...aid ? [['ultChargeEff', 'atkPct', 'critRate', 'critDmg']] : []].map(fill), tops = [];
     for (const e0 of starts) {
       let x = tune(tri(S[0], revs[0], mots[0]), e0, 0);
       for (let up = true, n = 0; up && n < 5; n++) { up = false; for (const [k, l] of [['m', mots], ['s', S], ['r', revs]]) for (const y of l) if (y !== x[k]) { const z = tri(k === 's' ? y : x.s, k === 'r' ? y : x.r, k === 'm' ? y : x.m); if (at(z, x.e, x.c) > x.v * .9) { tune(z, x.e, x.c); note(z); if (z.v > x.v) { x = z; up = true; } } } yield .05 + .02 * n; }
@@ -190,20 +304,21 @@
     for (const [k, l] of [['m', mots], ['s', S], ['r', revs]]) for (const y of l) { const z = tri(k === 's' ? y : lead.s, k === 'r' ? y : lead.r, k === 'm' ? y : lead.m); tune(z, lead.e, lead.c, k === 'm'); note(z); }
     yield .3;
     /* 2. 全部の組み合わせを、出発点で見つけた「追記と触媒の選び方」のすべてで測る */
-    const forms = [...sets.values()], all = [], pre = forms.map(([e, c]) => [e.map(i => EV[i]), cats[c].v]); let done = 0;
-    for (const m of mots) for (const s of S) { for (const r of revs) { const x = tri(s, r, m); let b1 = 0; pre.forEach(([e, c], i) => { const v = run(x.B0, x.q, m.ba, e, c); if (v > x.v) { x.v = v; b1 = i; } }); [x.e, x.c] = forms[b1]; all.push(x); } done += revs.length; yield .3 + done / size * .4; }
+    const forms = [...sets.values()], all = [], pre = forms.map(([e, c]) => [e.map(i => EV[i]), cats[c].v, cats[c].g]); let done = 0;
+    const slim = opt.brief ? (l => l.filter(s => s.id || l.indexOf(s) < 0).concat(l.filter(s => !s.id).map(s => [at(tri(s, lead.r, lead.m), lead.e, lead.c), s]).sort((x, y) => y[0] - x[0]).slice(0, 3).map(x => x[1])))(S) : S; /* brief（まとめて選ぶとき）は、部位ごとに別のセットを上位3つに絞る */
+    for (const m of mots) for (const s of slim) { for (const r of revs) { const x = tri(s, r, m); let b1 = 0; pre.forEach(([e, c, g], i) => { const v = run(x.B0, x.q, m.ba, e, c, x, g); if (v > x.v) { x.v = v; b1 = i; } }); [x.e, x.c] = forms[b1]; all.push(x); } done += revs.length; yield .3 + done / size * .4; }
     /* 3. 上位と、項目ごとの上位を細かく直す */
     all.sort((x, y) => y.v - x.v);
-    const cnt = new Map(), want = new Set(), lim = all[0].v * NEAR; all.forEach((x, i) => { let ok = i < 40 || x.v > lim && i < 400; for (const k of ['s' + x.s.id, 'r' + x.r.id, 'm' + x.m.id]) { const n = (cnt.get(k) || 0) + 1; cnt.set(k, n); if (n <= 3) ok = true; } if (ok) want.add(x); });
+    const cnt = new Map(), want = new Set(), lim = all[0].v * NEAR; if (opt.brief) all.length = Math.min(all.length, 4); all.forEach((x, i) => { let ok = i < 40 || x.v > lim && i < 400; for (const k of ['s' + x.s.id, 'r' + x.r.id, 'm' + x.m.id]) { const n = (cnt.get(k) || 0) + 1; cnt.set(k, n); if (n <= 3) ok = true; } if (ok) want.add(x); });
     let w = 0; for (const x of want) { const v = x.v, e = x.e; x.v = -1; tune(x, e, x.c); if (!(x.v >= v)) x.v = v; if (++w % 8 === 0) yield .7 + w / want.size * .15; }
     const fine = new Set([...want].sort((x, y) => y.v - x.v).slice(0, 30)); for (const k of ['s', 'r', 'm']) { const seen = new Set(); for (const x of [...want].sort((x, y) => y.v - x.v)) if (!seen.has(x[k].id)) { seen.add(x[k].id); fine.add(x); } }
     w = 0; for (const x of fine) { tune(x, x.e, x.c, 1); if (++w % 4 === 0) yield .85 + w / fine.size * .1; }
     /* 仕上げ：engine.js で計算し直す（端数の扱いも同じになる） */
-    const full = x => x.done ||= (() => { const add = x.e.map(i => [ENCH[i], top(ENCH[i])]); while (add.length < 4) add.push(['', 0]); const o = { ...b, ...x.s.o, rev: { ...x.r.o, add }, mot: x.m.o, cats: find ? cats[x.c].l : b.cats }; return { ...score(o, combo, opt, c0), suit: x.s.id, rev: x.r.id, mot: x.m.id, quick: x.v }; })();
-    const rank = [...fine].filter(x => x.v > 0).map(full).sort((x, y) => y.v - x.v); yield .98;
+    const full = x => x.done ||= (() => { const add = x.e.map(i => [ENCH[i], top(ENCH[i])]); while (add.length < 4) add.push(['', 0]); const o = { ...b, ...x.s.o, rev: { ...x.r.o, add }, mot: x.m.o, cats: find ? cats[x.c].l : b.cats }; return { ...aid ? aid.rate(o) : score(o, combo, opt, c0), suit: x.s.id, rev: x.r.id, mot: x.m.id, quick: x.v }; })();
+    const rank = []; w = 0; for (const x of fine) if (x.v > 0) { rank.push(full(x)); if (++w % 8 === 0) yield .95 + w / fine.size * .04; } rank.sort((x, y) => aid ? y.goal - x.goal : y.v - x.v); yield .99;
     const by = k => { const o = new Map(); for (const x of rank) if (!o.has(x[k])) o.set(x[k], x); return [...o.values()]; };
-    const now = score(b, combo, opt), max = b.rev.id ? score({ ...b, rev: { ...b.rev, add: b.rev.add.map(([k, n]) => [k, k ? top(k) : n]) } }, combo, opt) : now;
-    return { best: rank[0] || null, suit: by('suit'), rev: by('rev'), mot: by('mot'), now, top: max, calls, size: [S.length, revs.length, mots.length, ENCH.length, cats.length, forms.length, want.size], ench: ENCH, facts: c0 };
+    if (opt.brief) return { best: rank[0] || null }; const mark = aid ? aid.rate : z => score(z, combo, opt), now = mark(b), max = b.rev.id ? mark({ ...b, rev: { ...b.rev, add: b.rev.add.map(([k, n]) => [k, k ? top(k) : n]) } }) : now;
+    return { best: rank[0] || null, suit: by('suit'), rev: by('rev'), mot: by('mot'), now, top: max, calls, size: [S.length, revs.length, mots.length, ENCH.length, cats.length, forms.length, want.size], ench: ENCH, facts: c0, ...aid && { aim: aid.aim, need: aid.need } };
   }
-  root.SPBEST = { go, list, keyOf, facts, judge, ruleOf, settle, score, total, reso, MATE, isGear };
+  root.SPBEST = { go, pair, WORN, rate, isAtk, needUlt, list, keyOf, facts, judge, ruleOf, settle, score, total, reso, MATE, isGear };
 })(typeof window === 'undefined' ? globalThis : window);
