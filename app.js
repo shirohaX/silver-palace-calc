@@ -25,7 +25,8 @@
   /* 初期値：ゲームエイトの「最もおすすめ」（rec.js）。未掲載は空欄 */
   const rec = id => SPREC[id] || ['', '', '', ['', '', '', ''], 0];
   const build = (id, suit, rev, mot, add) => ({ ...legacy(id), mot: { id: mot, lv: '80b7', ref: 1 }, gear: SLOT.map(() => ({ suit, lv: 70, ra: 5, ref: 0 })), rev: { id: rev, ra: 5, st: 0, add: add.map(k => [k, !k || /Levels?$/.test(k) ? 0 : 1]) } });
-  const fresh = id => { const r = rec(id); return build(id, ...r); };
+  /* 装備と啓示の研究段階は最大の5から始める（2026-12-30の利用者の指定）。build と legacy の0は、版7までの初期値と見比べるために残す */
+  const REF = 5, fresh = id => { const b = build(id, ...rec(id)); return { ...b, gear: b.gear.map(g => ({ ...g, ref: REF })), rev: { ...b.rev, st: REF } }; };
   const ally = id => { const r = rec(id); return { char: id, con: 0, suit: r[0], mot: r[2], ref: 1, rev: r[1], cats: [] }; };
   const join = id => ({ ...ally(id), con: +(st.b[id] || {}).con || 0 }); /* 味方に足すとき。心象深度は、キャラごとに1つ（計算するキャラのときに決めた深度を使う） */
   /* 旧初期値のまま触られていない項目だけを、新しい初期値へ置き換える。装備が全部空の味方にはおすすめを入れる */
@@ -34,7 +35,23 @@
     if (s.v < 5) toV5(s);
     if (s.v < 6) toV6(s);
     if (s.v < 7) toV7(s);
+    if (s.v < 8) toV8(s);
+    if (s.v < 9) toV9(s);
     return s;
+  }
+  /* 版9：啓示の研究段階も同じく0から最大の5へ。★5・研究0（前の初期値のまま）の啓示だけ直す。「記録した値」の扱いは版8と同じ */
+  function toV9(s) {
+    const was = b => b && b.rev && +b.rev.ra === 5 && !+b.rev.st;
+    if (s.pin && (!s.b[s.pin.char] || was(s.b[s.pin.char]) && s.b[s.pin.char].rev.id)) s.pin = null;
+    for (const id in s.b) if (was(s.b[id])) s.b[id].rev = { ...s.b[id].rev, st: REF };
+    s.v = 9;
+  }
+  /* 版8：装備の研究段階の初期値を0から最大の5へ。4部位とも★5・Lv.70・研究0（前の初期値のまま）のキャラだけ直す。1つでも変えてあれば触らない。値が変わるキャラの「記録した値」は比べられなくなるので消す */
+  function toV8(s) {
+    const was = b => b && Array.isArray(b.gear) && b.gear.every(g => +g.lv === 70 && +g.ra === 5 && !+g.ref);
+    if (s.pin && (!s.b[s.pin.char] || was(s.b[s.pin.char]))) s.pin = null;
+    for (const id in s.b) if (was(s.b[id])) s.b[id].gear = s.b[id].gear.map(g => ({ ...g, ref: REF }));
+    s.v = 8;
   }
   /* 版7：仮想実験の環境効果を「攻撃力+20%」から長期課題の+30%へ（根拠は docs/DATA.md）。「シンデレラ」車両は仮想実験の敵ではないので外す。効果がオンだった「記録した値」は比べられなくなるので消す */
   function toV7(s) {
@@ -68,7 +85,7 @@
     });
     s.v = 4;
   }
-  const blank = () => ({ v: 7, cur: '1001', b: {}, enemy: { key: 'te', stun: false, loss: 100, st: 0, gauge: 2000, gv: 0, ...ENEMY[0][2], res: { ...ENEMY[0][2].res } }, allies: [{}, {}, {}], sel: '', combo: {}, pin: null, cmp: 'ench', filt: '' });
+  const blank = () => ({ v: 9, cur: '1001', b: {}, enemy: { key: 'te', stun: false, loss: 100, st: 0, gauge: 2000, gv: 0, ...ENEMY[0][2], res: { ...ENEMY[0][2].res } }, allies: [{}, {}, {}], sel: '', combo: {}, pin: null, cmp: 'ench', filt: '' });
   let st = blank(), undo = null, tool = '', sheet = false; /* sheet＝画面下のコンボ内訳を開いているか。  undo＝直前のリセット前の状態、tool＝リセット欄の表示（''・ask・done） */
   /* 全キャラの装備・啓示・追記・モーティヴと、味方の装備だけを初期値へ。レベルや心象深度、触媒は残す */
   function regear() {
@@ -537,6 +554,8 @@
   if (hot && hot.snapshot) hot.snapshot(() => st);
   const start = d => { load(d && d.b ? d : null); render(1); dispatchEvent(new Event('sp-start')); };
   if (hot && hot.ready) hot.ready(start); else start(hot && hot.data);
-  window.SPA = { route, day, rec, locked, fmt, COL, put, face, art, medal, setup, squad, outfit, equip, take, combine, edit, ally, rearm, openPick, mateAll, mall, mateForm, catWarn, slots: SLOT, catHolder, vText, target, trial, rank, mix, enchLabel, enchIds: ENCHD, it, get last() { return last; }, get sel() { return st.sel; }, inCombo, comboSum, comboSize, byHand, tm };
+  /* 装備の研究段階の短い表示。4部位でそろっていなければ出さない */
+  const study = b => { const l = new Set(b.gear.map(g => +g.ref || 0)); return l.size === 1 ? `研究${[...l][0]}` : ''; };
+  window.SPA = { route, day, rec, locked, study, fmt, COL, put, face, art, medal, setup, squad, outfit, equip, take, combine, edit, ally, rearm, openPick, mateAll, mall, mateForm, catWarn, slots: SLOT, catHolder, vText, target, trial, rank, mix, enchLabel, enchIds: ENCHD, it, get last() { return last; }, get sel() { return st.sel; }, inCombo, comboSum, comboSize, byHand, tm };
   route();
 })();

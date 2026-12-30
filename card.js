@@ -15,7 +15,7 @@
   const enemy = (b, ...el) => { const e = b.enemy; return [`Lv.${e.lv}`, `防御${fmt(e.def)}`, ...new Set(el.map(x => `${E.EL[x]}耐性${e.res[x] ?? 10}%`)), `共振耐性${e.abn}%`, e.env && '攻撃力+30%（長期課題）', e.stun && 'ブレイク中'].filter(Boolean); };
   const gearOf = b => {
     const m = E.MM.get(b.mot.id), s = E.suitOf(b), r = E.RM.get(String(b.rev.id));
-    return [['モーティヴ', m ? `★${m.r} ${m.n}` : 'なし', m ? `Lv.${parseInt(b.mot.lv, 10)}・共感${b.mot.ref}` : ''], s ? ['装備セット', E.SM.get(s).n, '4部位'] : ['装備', b.gear.some(g => g.suit) ? '部位ごとに別のセット' : 'なし', '', b.gear.map((g, i) => `${A.slots[i]}：${g.suit ? E.SM.get(g.suit).n : 'なし'}`)],
+    return [['モーティヴ', m ? `★${m.r} ${m.n}` : 'なし', m ? `Lv.${parseInt(b.mot.lv, 10)}・共感${b.mot.ref}` : ''], s ? ['装備セット', E.SM.get(s).n, ['4部位', A.study(b)].filter(Boolean).join('・')] : ['装備', b.gear.some(g => g.suit) ? '部位ごとに別のセット' : 'なし', b.gear.some(g => g.suit) ? A.study(b) : '', b.gear.map((g, i) => `${A.slots[i]}：${g.suit ? E.SM.get(g.suit).n : 'なし'}`)],
       ['啓示', r ? r.n : 'なし', r ? `★${b.rev.ra}・研究${b.rev.st}` : ''], ['触媒', b.cats.filter(Boolean).map(k => E.KM.get(k)[1]).join('・') || 'なし', '']];
   };
   const adds = b => b.rev.id ? b.rev.add.filter(a => a[0]).map(([k, n]) => A.enchLabel(k, n)) : [];
