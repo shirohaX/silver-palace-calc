@@ -1,4 +1,4 @@
-# 白銀の城 最適装備の検索とダメージ計算機
+# 白銀の城 ダメージ検証室｜最適装備の検索とダメージ計算機
 
 https://shirohax.github.io/silver-palace-calc/
 
