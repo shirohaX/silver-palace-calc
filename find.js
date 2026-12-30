@@ -112,10 +112,10 @@
     const l = s.b.allies.map((a, i) => ({ a, i })).filter(x => x.a.char), n = l.length + 1; if (n < 2) return ''; const can = canAll(s);
     return `<div class="seg all4" role="group" aria-label="装備を選ぶキャラ"><button data-gw="one" aria-pressed="${!s.full}">${nm(s.id)}だけ選ぶ</button><button data-gw="all" aria-pressed="${s.full}"${can ? '' : ' disabled'}>${n}人全員を選ぶ</button></div>${can ? '' : '<p class="ord">火力役か制圧役が編成にいると、全員の装備を選べます。</p>'}${s.full ? `<p class="ord"><b>${n}人の装備を、まとめて選びます。</b>編成の火力役と制圧役のダメージの合計が、いちばん大きくなる組み合わせです。味方の技は、それぞれの「ローテーション例」の1周分です。${s.odd.some(i => i !== s.id) ? `${s.odd.filter(i => i !== s.id).map(nm).join('と')}は、自分で選んだ回数のままです。` : ''}</p>` : ''}`;
   }
-  /* 凸：編成の全員の心象深度と、モーティヴの共感。どちらの選び方でも同じ場所に出す */
+  /* 凸の数：編成の全員の心象深度と、モーティヴの共感。どちらの選び方でも同じ場所に出す */
   function cons(s) {
     const l = [[s.id, s.b.con, 'con'], ...s.b.allies.map((a, i) => [a.char, a.con, `al.${i}.con`])].filter(x => x[0]);
-    return `<div class="stp"><h3><i>3</i>凸<span>心象深度と、モーティヴの共感</span></h3><div class="cons">${l.map(([id, v, p]) => `<label style="--c:${A.COL[E.CM.get(id).el]}"><span>${nm(id)}</span>${drop(ROM.map((t, j) => [j, t]), v, `data-ge="${p}" aria-label="${nm(id)}の心象深度"`)}</label>`).join('')}</div><label class="f">${OPT.mot[0]}${s.full ? '（全員）' : `（${nm(s.id)}）`}${drop(OPT.mot[1], o.mot, 'data-go="mot"')}</label>${!s.full && l.length > 1 ? '<p class="note">味方のモーティヴの共感は、上の「変更」で決めます。</p>' : ''}</div>`;
+    return `<div class="stp"><h3><i>3</i>凸の数<span>心象深度と、モーティヴの共感</span></h3><div class="cons">${l.map(([id, v, p]) => `<label style="--c:${A.COL[E.CM.get(id).el]}"><span>${nm(id)}</span>${drop(ROM.map((t, j) => [j, t]), v, `data-ge="${p}" aria-label="${nm(id)}の心象深度"`)}</label>`).join('')}</div><label class="f">${OPT.mot[0]}${s.full ? '（全員）' : `（${nm(s.id)}）`}${drop(OPT.mot[1], o.mot, 'data-go="mot"')}</label>${!s.full && l.length > 1 ? '<p class="note">味方のモーティヴの共感は、上の「変更」で決めます。</p>' : ''}</div>`;
   }
   /* 味方の装備。探さずに固定するので、何を付けて計算しているかを見せ、ここで替えられるようにする */
   const armed = a => key([a.suit, a.rev, a.mot, a.ref, a.cats.filter(Boolean)].map(String)), std = a => armed(a) === armed(A.ally(a.char)); /* std＝装備が、選んだときのまま（おすすめ） */
@@ -150,13 +150,29 @@
   let was = ['', 0]; const peak = b => ({ ...b, rev: { ...b.rev, add: b.rev.add.map(([k, n]) => [k, k ? SP.ench[k].length - 1 : n]) } }), rated = (s, f) => B.rate(f(s.real.b), s.combo, { ...args(s), team: s.real.team && s.real.team.map(p => p && { ...p, b: s.full ? f(p.b) : p.b }) }).v;
   const base = s => { const k = shown.j + key([wearOf(s.real.b), s.real.team && s.real.team.map(p => p && wearOf(p.b))]); if (was[0] !== k) was = [k, rated(s, s.full ? peak : b => b)]; return was[1]; }; /* 計算機に入っている装備のときの、攻撃役のダメージの合計。全員分を選ぶときは、追記を最大にそろえた値 */
   const line = (f, n, w) => `<li><b>${esc(vText(f))}</b><small>${esc(f.from)}｜${esc(f.c)}${f.m > 1 ? `（最大${f.m}）` : ''}${f.d ? `｜${f.d}秒` : ''}${w ? `｜${w}` : ''}</small></li>`;
-  const aim = (s, y) => (s.full ? [...y.hits].sort((a, b) => b.v - a.v) : y.hits).map(h => nm(h.id)).join('と');
-  /* 合計の下の説明。共振は、選ぶときの合計に入っている。計算し直す間も割合が100%を超えないように、合計は同じ結果から出す */
-  function sum(s, y) { if (y.hits) return `${aim(s, y)}の${y.hits.length > 1 ? '合計' : ''}ダメージ<br>${Math.abs(y.v / (base(s) || y.v) - 1) > 5e-4 ? `（${s.full ? 'いまの装備の追記を最大にしたときより' : '計算機に入っている装備のときより'} ${plus(y.v / base(s) - 1)}）` : '&nbsp;'}`; const n = B.reso(y.R, s.combo), t = B.total(y.R, s.combo), r = y.R.res.exp * n; return r > 0 && t > 0 ? `技${size(s.combo)}回と共振${A.tm(n)}回の合計ダメージ<br>（共振の割合 ${Math.round(r / t * 100)}%）` : `使う技${size(s.combo)}回の合計ダメージ`; }
+  const ranked = (s, y) => s.full ? [...y.hits].sort((a, b) => b.v - a.v) : y.hits, aim = (s, y) => ranked(s, y).map(h => nm(h.id)).join('と');
+  /* 合計の下の、攻撃役が2人以上のときの1人ずつのダメージ。計算が終わるまでは名前だけを出して、高さをそろえる */
+  function each(s, y) {
+    const l = y ? y.hits ? ranked(s, y) : [] : s.team ? crewOf(s).filter(i => (s.full || i !== s.id) && B.isAtk(i)).map(id => ({ id })) : [];
+    return l.length > 1 ? `<ul class="prt">${l.map(h => `<li><small>${/制圧/.test(E.CM.get(h.id).role) ? '制圧' : '火力'}</small><span>${nm(h.id)}</span><b>${h.v === undefined ? '―' : fmt(h.v)}</b></li>`).join('')}</ul>` : '';
+  }
+  /* 答えが、計算機に入っている装備より低くなる理由。計算機の共感が、探すときの共感（best.js の mots と同じ決め方）より高いか、答えの方だけに条件が付いているとき */
+  function low(s) {
+    const most = id => { const m = E.MM.get(id); return o.mot === 'max' || o.mot === 'mix' && m.r < 5 ? m.p.length : 1; }, l = [s.real.b, ...s.full ? s.real.team.filter(Boolean).map(p => p.b) : []];
+    return [o.mot !== 'keep' && l.some(b => b.mot.id && b.mot.ref > most(b.mot.id)) && 'モーティヴの共感が計算機より低い', +o.ult && '必殺チャージ効率の下限', (s.full ? s.held : Object.keys(shown.p)).length && '装備の固定'].filter(Boolean);
+  }
+  /* 合計の下の説明 [何の合計か, 補足]。共振は、選ぶときの合計に入っている。計算し直す間も割合が100%を超えないように、合計は同じ結果から出す */
+  function sum(s, y) {
+    if (y.hits) {
+      const d = y.v / (base(s) || y.v) - 1, l = d < 0 ? low(s) : [];
+      return [`${aim(s, y)}の${y.hits.length > 1 ? '合計' : ''}ダメージ`, Math.abs(d) > 5e-4 ? `計算機に入っている装備より ${plus(d)}${l.length ? `<small>低い理由：${l.join('、')}</small>` : ''}` : '&nbsp;'];
+    }
+    const n = B.reso(y.R, s.combo), t = B.total(y.R, s.combo), r = y.R.res.exp * n; return r > 0 && t > 0 ? [`技${size(s.combo)}回と共振${A.tm(n)}回の合計ダメージ`, `（共振の割合 ${Math.round(r / t * 100)}%）`] : [`使う技${size(s.combo)}回の合計ダメージ`, ''];
+  }
   function out(s) {
-    const c = E.CM.get(s.id), name = esc(E.shortName(c)), y = shown && shown.cur.best, free = shown && !(s.full ? s.held : Object.keys(shown.p)).length, wait = !!job, ok = y && !wait, no = !some(s.combo);
+    const c = E.CM.get(s.id), name = esc(E.shortName(c)), y = shown && shown.cur.best, free = shown && !(s.full ? s.held : Object.keys(shown.p)).length, wait = !!job, ok = y && !wait, no = !some(s.combo), [what, more] = y ? sum(s, y) : ['&nbsp;', '&nbsp;'];
     $('g-top').style.setProperty('--pt', A.art(s.id)); $('g-top').setAttribute('aria-busy', wait); $('g-ans').classList.toggle('wt', wait);
-    put($('g-top'), `<h2>${s.full ? `${crewOf(s).length}人の最適装備` : `${name}の最適装備`}</h2><p class="big">${y ? fmt(y.v) : '―'}</p><p>${y ? sum(s, y) : '&nbsp;<br>&nbsp;'}</p><div class="st">${wait ? `<span>${job[0] === 'p' ? `${crewOf(s).length}人の装備を選んでいます` : shown ? '計算し直しています' : '計算しています'}… ${Math.round(at * 100)}%</span><span class="pg"><i style="width:${at * 100}%"></i></span>` : no ? '<span>「使う技」の＋を押すと、計算を始めます</span>' : ok ? free ? '<b>調べた組み合わせの中で1位</b>' : `<b>1位の${pct(y.v / shown.top)}</b><button data-gb="free">1位の装備に戻す</button>` : ''}</div>`);
+    put($('g-top'), `<h2>${s.full ? `${crewOf(s).length}人の最適装備` : `${name}の最適装備`}</h2><p class="big">${y ? fmt(y.v) : '―'}</p><p>${what}</p>${each(s, y)}${more ? `<p>${more}</p>` : ''}<div class="st">${wait ? `<span>${job[0] === 'p' ? `${crewOf(s).length}人の装備を選んでいます` : shown ? '計算し直しています' : '計算しています'}… ${Math.round(at * 100)}%</span><span class="pg"><i style="width:${at * 100}%"></i></span>` : no ? '<span>「使う技」の＋を押すと、計算を始めます</span>' : ok ? free ? '<b>調べた組み合わせの中で1位</b>' : `<b>1位の${pct(y.v / shown.top)}</b><button data-gb="free">1位の装備に戻す</button>` : ''}</div>`);
     bar(s, y, wait);
     if (!shown) return put($('g-ans'), no || wait ? '' : bad ? '<p class="msg">計算の途中で止まりました。キャラを選び直しても止まるときは、「出典と注意」のお問い合わせから知らせてください。</p>' : '');
     if (!y) return put($('g-ans'), `<p class="msg">${+o.ult ? `必殺チャージ効率${Math.round(o.ult * 100)}%以上になる組み合わせがありません。「くわしい条件」で下限を下げてください。` : 'この技の組み合わせには、ダメージの出る技がありません。'}${free ? '' : '固定を外すと見つかることがあります。'}</p>${free ? '' : '<div class="row"><button class="btn" data-gb="free">固定を全部外す</button></div>'}`);
@@ -165,7 +181,7 @@
       <div class="sl" id="g-ench"><h3>啓示の追記</h3><ul class="add">${y.b.rev.add.filter(a => a[0]).map(([k, n]) => `<li>${A.it(`ench:${k}`, A.enchLabel(k, n))}</li>`).join('')}</ul><p class="why">どれも最大の段階の値です${y.hits && helper(s.id) ? `。味方のダメージが同じになる物の中から、${name}の必殺チャージ効率とダメージで選んでいます` : ''}</p></div>
       <div class="sl" id="g-cat"><h3>触媒</h3>${cats.map(k => `<p class="nm">${A.it(`cat:${k}`, E.KM.get(k)[1])}</p>${why(y, `cat_${k}_`)}`).join('') || `<p class="nm">なし</p><p class="why">${o.cat === 'find' ? `${y.hits && helper(s.id) ? '味方の' : ''}ダメージが伸びる物がないか、味方の触媒でパワーを使い切っています` : '計算機で、触媒を選んでいません'}</p>`}</div></div>
       <div class="row">${same ? '<a class="btn on" href="#calc">計算機で見る</a>' : '<button class="btn on" data-gb="wear">' + (s.full ? `${crewOf(s).length}人の装備を計算機に入れる` : 'この装備を計算機に入れる') + '</button>'}${back ? '<button class="btn" data-gb="undo">入れる前の装備に戻す</button>' : ''}<button class="btn" data-gb="card">画像で保存・共有</button></div>${same ? `<p class="note">計算機に、${s.full ? `${crewOf(s).length}人の` : 'この'}装備と使う技が入っています。下の「数えなかった効果」は、計算機でもオフにしています。${s.full ? '味方の装備の効果も、発動できる分だけにしています。' : ''}</p>` : ''}
-      <div class="dts">${y.hits ? det('ult', `<span>必殺チャージ効率の目安</span><small>${name} ${rate0(y.eff)}</small>`, () => ults(s, y)) : ''}${det('cmp', '<span>計算機に入っている装備と比べる</span>', () => { const a = rated(s, b => b), t = rated(s, b => b.rev.id ? peak(b) : b); return `<ul class="cl2"><li><span>計算機に入っている${s.full ? `${crewOf(s).length}人の` : ''}装備</span><b>${fmt(a)}</b></li>${t > a * 1.0005 ? `<li><span>その追記だけを最大にした場合</span><b>${fmt(t)}</b></li>` : ''}<li><span>上の装備</span><b>${fmt(y.v)}（${a ? plus(y.v / Math.max(a, t) - 1) : '―'}）</b></li></ul><p class="note">何も変えていなければ、計算機にはおすすめ装備が入っています。発動できない効果を外して比べるので、計算機の表示とは値が違うことがあります。％は、${t > a * 1.0005 ? '追記を最大にそろえた場合との差' : '計算機の装備との差'}です。</p>`; })}
+      <div class="dts">${y.hits ? det('ult', `<span>必殺チャージ効率の目安</span><small>${name} ${rate0(y.eff)}</small>`, () => ults(s, y)) : ''}${det('cmp', '<span>計算機に入っている装備と比べる</span>', () => { const a = rated(s, b => b), t = rated(s, b => b.rev.id ? peak(b) : b); return `<ul class="cl2"><li><span>計算機に入っている${s.full ? `${crewOf(s).length}人の` : ''}装備</span><b>${fmt(a)}</b></li>${t > a * 1.0005 ? `<li><span>その追記だけを最大にした場合</span><b>${fmt(t)}</b></li>` : ''}<li><span>上の装備</span><b>${fmt(y.v)}（${a ? plus(y.v / Math.max(a, t) - 1) : '―'}）</b></li></ul><p class="note">何も変えていなければ、計算機にはおすすめ装備が入っています。発動できない効果を外して比べるので、計算機の表示とは値が違うことがあります。％は、${t > a * 1.0005 ? '追記を最大にそろえた場合との差' : '計算機の装備との差'}です。モーティヴの共感が、計算機と「凸の数」で違うときは、その分の差も入ります。</p>`; })}
       ${det('off', `<span>数えなかった効果</span><small>${off.length}件</small>`, () => `<ul class="fxs off">${off.map(x => line(x.f, 0, miss(y, x) || (x.by === 0 ? '数えない設定' : x.w ? `足りない物：${esc(x.w)}` : ''))).join('') || '<li>なし</li>'}</ul>`)}
       ${det('how', '<span>この計算の前提</span>', () => y.hits ? how(s, c) : `<ul class="how2"><li>このサイトの計算結果です。計算機に最初から入っているおすすめ装備とは別のものです。</li><li>装備セット16種（部位ごとに別のセットも含む）、啓示29種、追記、${esc(c.cl)}のモーティヴ、触媒の組み合わせを調べます。装備と啓示のレベル、レア度、研究段階は、計算機の設定のままです（最初の研究段階は、装備も啓示も最大の5です）。</li><li><b>見るのは技の回数だけで、順番と時間は見ません。</b>数えた効果は、使う技の全部に掛かるとみなします。効果が切れてから出す技があるときは、実際より大きくなります。</li><li><b>共振ダメージも入れて選びます。</b>回数は、使う技で溜まる量を、敵のゲージの大きさで割って出します。${name}が1人で溜めた場合の値です。同じ属性の味方が溜める分と、パリィで溜まる分は入りません（<a href="#rules-res">共振のしくみ</a>）。</li><li><b>味方の装備は探しません。</b>「味方」に出ている装備のまま計算します。最大にするのは${name}のダメージだけなので、味方の装備まで探すと、火力役の味方にも支援用の装備を付ける答えになるためです。</li><li>キャラ自身と味方の効果は、計算機の「発動中の効果」の設定を使います。</li><li>凸は、ダメージやステータスを上げる効果だけを計算に入れます。必殺技などのヒットが増える分と、ゲージが早く溜まる分は入りません。ローテーション例の回数は、凸を変えても同じです。</li><li>ローテーション例は、攻略サイトや動画をもとにした1周分です。根拠は、<a href="#calc-moves">計算機の「回数の根拠と注意」</a>にあります。</li><li>計算機の「何を変えると伸びるか」は、替える装備の効果がすべて発動した場合の比較です。ここの順位とは違うことがあります。</li></ul>`)}</div>`);
   }
