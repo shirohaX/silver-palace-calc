@@ -262,14 +262,14 @@
       const ctl = f.mis ? '<small>属性違い</small>' : f.fixed ? `<small>${bad ? '条件未達' : '自動'}</small>` : f.m > 1 ? `<select aria-label="スタック数" data-fx="${f.id}">${opt(range(0, f.m), n)}</select>` : `<input class="sw" type="checkbox" aria-label="${esc(f.c)}" data-fx="${f.id}"${n ? ' checked' : ''}>`;
       return `<div class="fx${!n || bad ? ' off' : ''}"><div><b>${esc(vText(f))}</b><small>${source(f)}｜${esc(f.c)}${f.m > 1 ? `｜最大${f.m}` : ''}${f.d ? `｜${f.d}秒` : ''}｜${target[f.s]}${f.mis ? `｜装着者が${E.EL[f.mis]}属性でないため無効` : bad && !f.fixed ? '｜条件未達のため無効' : ''}</small></div>${ctl}</div>`;
     };
-    const own = R.fxs.filter(f => !f.ally), al = R.fxs.filter(f => f.ally), skN = { basic: '基本攻撃', skill: 'スキル', ult: '必殺技', chain: '奇襲' };
+    const own = R.fxs.filter(f => !f.ally), al = R.fxs.filter(f => f.ally), skN = E.LN;
     const real = t => E.skillLv(full(), t), bonus = ['basic', 'skill', 'ult', 'chain'].map(t => real(t) - b.sk[t]);
     const rc = rec(st.cur), why = (id, map, cur) => `<p class="note">${id ? `おすすめ：${esc(map.get(String(id)).n)}${cur ? '' : '。いまは別のものを選択中'}` : 'おすすめがまだ決まっていないため、初期値は空欄です。'}</p>`;
     /* update.js に効果が書かれていないもの。黙って低い数値を出さない */
     const lack = [[SPX.char, st.cur, c.n], [SPX.suit, suit, suit && E.SM.get(suit).n], [SPX.rev, b.rev.id, r && r.n], ...st.allies.filter(a => a.char).flatMap(a => [[SPX.char, a.char, E.shortName(E.CM.get(a.char))], [SPX.suit, a.suit, a.suit && E.SM.get(a.suit).n], [SPX.rev, a.rev, a.rev && E.RM.get(String(a.rev)).n]])].filter(([t, id]) => id && !t[id]).map(x => x[2]);
     put($('inp'),
       sec('b', 'キャラクター', `Lv.${parseInt(b.lv, 10)}・心象深度${ROM[b.con]}`, `<div class="g">${sel('レベル', 'lv', CLV, b.lv)}${sel('心象深度', 'con', ROM.map((t, i) => [i, t]), b.con)}</div>${chk('ステータスノードをレベル上限まで解放', 'nodes', b.nodes)}${chk('パッシブを解放', 'passive', b.passive)}`) +
-      sec('sk', 'スキルレベル', Object.keys(skN).map((k, i) => skN[k][0] + b.sk[k] + (bonus[i] ? `+${bonus[i]}` : '')).join(' / '), `<div class="g">${Object.keys(skN).map(k => sel(skN[k], 'sk.' + k, range(1, 10), b.sk[k])).join('')}</div><p class="note">チャージ攻撃と致命攻撃は基本攻撃レベルを参照します。啓示の追記で上がる分は自動で加算されます。</p>`) +
+      sec('sk', 'スキルレベル', Object.keys(skN).map((k, i) => skN[k][0] + b.sk[k] + (bonus[i] ? `+${bonus[i]}` : '')).join(' / '), `<div class="g">${Object.keys(skN).map(k => sel(skN[k], 'sk.' + k, range(1, 10), b.sk[k])).join('')}</div><p class="note">通常攻撃・チャージ攻撃・反撃・追撃・致命攻撃は、どれも「基本攻撃」のレベルで伸びます。啓示の追記で上がる分は自動で加算されます。</p>`) +
       sec('m', 'モーティヴ', m ? `${m.n}・共感${b.mot.ref}` : 'なし', `${sel(`モーティヴ（${c.cl}）`, 'mot.id', motList(c.cl), b.mot.id)}${look({ mot: b.mot.id, ref: b.mot.ref })}<div class="g">${sel('レベル', 'mot.lv', MLV, b.mot.lv)}${sel('共感（重複）', 'mot.ref', range(1, m ? m.p.length : 5), b.mot.ref)}</div>${m ? `<p class="note">副ステータス：${E.statText(m.sub[0], m.sub[1][Math.min(b.mot.ref, m.sub[1].length) - 1])}</p>` : ''}${why(rc[2], E.MM, b.mot.id === rc[2])}`) +
       sec('g', '装備', suit ? `${E.SM.get(suit).n} 4部位` : b.gear.some(g => g.suit) ? '混合（セット効果なし）' : 'なし',
         `<div class="slot"><h3>4部位をまとめて変更</h3>${sel('セット', 'all.suit', same || suit ? suitList : [['*', '部位ごとに設定中'], ...suitList], suit ?? (same ? g0.suit : '*'))}${look({ suits: b.gear.map(g => g.suit) })}<div class="g">${sel('装備レベル', 'all.lv', [[70, 70], [60, 60], [40, 40], [20, 20]], g0.lv)}${sel('レア度', 'all.ra', [[5, '★5'], [4, '★4'], [3, '★3'], [2, '★2'], [1, '★1']], g0.ra)}${sel('装備の研究段階', 'all.ref', range(0, 5), g0.ref)}</div>${why(rc[0], E.SM, suit === rc[0])}</div>` +
@@ -335,7 +335,7 @@
     rotation();
     let gr = ''; const rows = [];
     for (const y of R.moves) {
-      if (y.m.t !== gr) { gr = y.m.t; rows.push(`<tr><th class="gr" colspan="3">${E.TY[gr]} Lv.${y.lv}</th><th class="gr num"></th></tr>`); }
+      if (y.m.t !== gr) { gr = y.m.t; rows.push(`<tr><th class="gr" colspan="3">${E.TG[gr]} Lv.${y.lv}</th><th class="gr num"></th></tr>`); }
       rows.push(`<tr data-m="${y.m.id}" class="${st.sel === y.m.id ? 'sel' : ''}"><td><button class="mb">${esc(y.m.n)}</button><small>${(y.scale * 100).toFixed(2)}%${y.hits > 1 ? `・${y.hits}ヒット` : ''}</small>${y.gain ? `<small class="gz">ゲージ+${gp(y.gain / R.e.gauge)}%</small>` : ''}</td><td class="num">${fmt(y.non)}<br><b>${fmt(y.crit)}</b></td><td class="num"><b>${fmt(y.exp)}</b></td>${cnt(y.m.id, y.m.n, times(R, y.m.id))}</tr>`);
     }
     const box = $('moves').querySelector('.rl details'); if (box) noteOpen = box.open; /* 作り直しても、開閉はいまの画面に合わせる */
@@ -362,7 +362,7 @@
       const own = k => Math.abs((s[k] || 0) - (S[k] || 0)) > 1e-9 ? '（この技だけの効果を含む）' : '', up = d.eff / d.scale - 1;
       if (d.one) rows.push(['1ヒット分の計算', '', `この技はヒットごとに掛かる効果が違うため、いちばん強い1ヒットで示します（全${x.hits}ヒット）`]);
       rows.push(['攻撃力', fmt(Math.floor(S.atk)), '（キャラ＋モーティヴの基礎値）×（1＋攻撃力%）＋実数'], ['防御係数', mul(p.dir), `敵の防御 ${fmt(R.e.def)}、防御力無視 ${pc(s.defIgnore || 0)}${own('defIgnore')}`],
-        ['倍率', pc(d.eff), `${E.TY[x.m.t]} Lv.${x.lv}${d.one ? '' : `・${x.hits}ヒットの合計`}${Math.abs(up) > 5e-4 ? `。元の${pc(d.scale)}に、倍率の上昇 ${pc(up)}を掛けた値` : ''}`]);
+        ['倍率', pc(d.eff), `${E.LN[E.LV[x.m.t]]} Lv.${x.lv}${d.one ? '' : `・${x.hits}ヒットの合計`}${Math.abs(up) > 5e-4 ? `。元の${pc(d.scale)}に、倍率の上昇 ${pc(up)}を掛けた値` : ''}`]);
       if (d.flat) rows.push(['固定値', '+' + E.num(d.flat, 1), (d.big.plain ? 'スキルレベルで伸びる値（この技はキャラのレベルの係数が掛からない）' : 'レベルで伸びる値') + '。攻撃力×防御係数×倍率に足し算']);
       rows.push(['与ダメージ枠', mul(p.m2), `足し算の合計 ${pc(p.bonus)}：与ダメージ ${pc(s.allDmg || 0)}${own('allDmg')}、${E.EL[el]} ${pc(s['el_' + el] || 0)}${own('el_' + el)}${tk ? `、${E.TY[x.m.t]} ${pc(s[tk] || 0)}${own(tk)}` : ''}、敵の被ダメージ ${pc(s.taken || 0)}`], ['ダメージブースト', mul(p.m3), '別枠の掛け算'], ['属性耐性', mul(p.res), `1＋貫通−耐性${own('pen_' + el)}`],
         ['会心の期待値', mul(d.k), `会心率 ${pc(Math.min(1, s.critRate))}、会心ダメージ ${pc(p.cf - 1)}${own('critDmg')}${s.critEl ? `、会心時だけの${E.EL[el]}ダメージ ${pc(s.critEl)}` : ''}`],

@@ -3,6 +3,10 @@
   'use strict';
   const EL = { fire: '燃焼', ice: '凍結', elec: '電撃', grav: '重力', rad: '輝核', pur: '純化', cor: '腐食' };
   const TY = { basic: '通常攻撃', charge: 'チャージ攻撃', skill: 'スキル', ult: '必殺技', chain: '奇襲', exec: '致命攻撃' };
+  /* 技の一覧の見出し。basic には、通常攻撃（段数の決まった連続攻撃）のほかに、反撃・追撃なども入っている */
+  const TG = { ...TY, basic: '通常攻撃・反撃など' };
+  /* レベルの名前（ゲーム内の分類）。「基本攻撃」は、通常攻撃・チャージ攻撃・反撃・追撃・致命攻撃をまとめたもの */
+  const LN = { basic: '基本攻撃', skill: 'スキル', ult: '必殺技', chain: '奇襲' };
   const LV = { basic: 'basic', charge: 'basic', exec: 'basic', skill: 'skill', ult: 'ult', chain: 'chain' };
   const STAT = {
     flatHp: 'HP', flatAtk: '攻撃力', flatDef: '防御力', hpPct: 'HP', atkPct: '攻撃力', defPct: '防御力',
@@ -264,5 +268,5 @@
     const moves = B.c.mv.filter(m => m.id !== 'lightning' || cs).map(m => ({ m, ...moveDamage(b, B, m, e) }));
     return { ...B, e, moves, res: resonance(B.c.el, B.S, e, b.char === '1008' && b.passive ? 2 : 0) };
   }
-  root.SPE = { EL, TY, LV, STAT, FLAT, statName, statText, num, t4, hit, defRatio, ampOutcomes, resonance, gaugeRate, RES, RESNOTE, effects, ownFx, stackOf, build, calc, enemyOf, moveDamage, breakdown, skillLv, suitOf, gearStat, levelKeys, CM, MM, SM, RM, CAT, KM, shortName, RESV, SUIT, REV };
+  root.SPE = { EL, TY, TG, LN, LV, STAT, FLAT, statName, statText, num, t4, hit, defRatio, ampOutcomes, resonance, gaugeRate, RES, RESNOTE, effects, ownFx, stackOf, build, calc, enemyOf, moveDamage, breakdown, skillLv, suitOf, gearStat, levelKeys, CM, MM, SM, RM, CAT, KM, shortName, RESV, SUIT, REV };
 })(typeof window === 'undefined' ? globalThis : window);
