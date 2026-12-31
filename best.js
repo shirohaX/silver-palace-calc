@@ -30,7 +30,7 @@
     const base = E.calc(b);
     return {
       cast: ty => sum(m => m.t === ty && !TAG.add.has(m.id) && !TAG.sub.has(m.id), x => x.k), castIf: f => sum(m => !TAG.add.has(m.id) && f(m), x => x.k), hitIf: f => mv.reduce((a, x) => a + x.m.h.reduce((s, h) => s + (f(x.m, h[0]) ? h[2] : 0), 0) * x.k, 0),
-      hit: ty => sum(m => !ty || m.t === ty, x => x.n * x.k), foe: k => opt.foe ? Infinity : tag(k), taken: tag('taken'), dash: opt.foe ? Infinity : Math.max(1, dash), /* 回避の動作は、いつでもできるので1回は数える */
+      hit: ty => sum(m => !ty || m.t === ty, x => x.n * x.k), foe: k => opt.foe ? Infinity : k === 'parry' ? Math.max(combo.parry || 0, tag(k) - (combo.parry || 0)) : tag(k), /* パリィ1回に「パリィ」と「パリィ反撃」の両方が入るので、足さずに多いほうを数える */ taken: tag('taken'), dash: opt.foe ? Infinity : Math.max(1, dash), /* 回避の動作は、いつでもできるので1回は数える */
       heal: tag('heal'), shield: tag('shield'), mate: k => mates.filter(id => MATE[k].includes(id)).length, stam: opt.foe ? Infinity : Math.max(1, dash + Object.entries(STAM).reduce((a, [id, n]) => a + (combo[id] || 0) * n, 0)),
       force: opt.fx || {}, res: reso(base, combo), el: E.CM.get(b.char).el, S: base.S, suit: E.suitOf(b), has: k => kit.has(k) ? 1 : 0,
     };
