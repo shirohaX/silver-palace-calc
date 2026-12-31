@@ -13,13 +13,13 @@
     foe: ['パリィと回避', [['0', '入れた分だけ'], ['1', '必ず成功する']]],
   }, SLOT = { mot: 'モーティヴ', suit: '装備セット', rev: '啓示' }, ROM = ['なし', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ'];
   const VALID = { mot: (v, c) => E.MM.has(v) && E.MM.get(v).cl === c.cl, suit: v => v === '' || E.SM.has(v), rev: v => E.RM.has(String(v)) };
-  let o = { who: 'one', aim: 'team', mot: 'mix', cat: 'find', ult: '0', foe: '0', fx: {}, pin: {}, hit: {} }; /* hit＝全員分を選ぶとき、役割と違う扱いにしたキャラ { キャラ: 1 ダメージを出す、0 出さない }、 fx＝利用者が決めた、効果を数えるか（1 いつも、0 数えない）、pin＝キャラごとの固定 { mot suit rev }、aim＝支援・回復役で大きくするもの（team 味方の攻撃役、self 本人）、who＝装備を選ぶ人（one 選んだキャラ、all 編成の全員） */
+  const START = () => ({ who: 'one', aim: 'team', mot: 'mix', cat: 'find', ult: '0', foe: '0', fx: {}, pin: {}, hit: {} }); let o = START(); /* hit＝全員分を選ぶとき、役割と違う扱いにしたキャラ { キャラ: 1 ダメージを出す、0 出さない }、 fx＝利用者が決めた、効果を数えるか（1 いつも、0 数えない）、pin＝キャラごとの固定 { mot suit rev }、aim＝支援・回復役で大きくするもの（team 味方の攻撃役、self 本人）、who＝装備を選ぶ人（one 選んだキャラ、all 編成の全員） */
   try {
     const s = JSON.parse(localStorage.getItem(KEY)) || {}; if (s.aim === 'self') o.aim = 'self'; if (s.who === 'all') o.who = 'all'; for (const k in OPT) if (OPT[k][1].some(x => x[0] === String(s[k]))) o[k] = String(s[k]); for (const k in s.fx || {}) if (s.fx[k] === 0 || s.fx[k] === 1) o.fx[k] = s.fx[k];
     for (const id in s.pin || {}) if (E.CM.has(id) && s.pin[id]) o.pin[id] = { ...s.pin[id] };
     for (const id in s.hit || {}) if (E.CM.has(id) && (s.hit[id] === 0 || s.hit[id] === 1)) o.hit[id] = s.hit[id];
   } catch (e) { /* 保存なし */ }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* 保存不可 */ } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* 保存不可 */ } A.settled(); };
   const args = s => ({ mot: o.mot, cat: o.cat, ult: s.plan && s.plan.none.includes(s.id) ? 0 : +o.ult, foe: o.foe === '1', fx: o.fx, ...s.team && { team: s.team }, ...s.full && { aim: s.dealer } }), on = () => $('gear').classList.contains('on'), key = x => JSON.stringify(x);
 
   /* ---- いまの条件 ---- */
@@ -109,7 +109,8 @@
         <div class="seg" role="group" aria-label="使う技の決め方">${seg.map(([i, t]) => `<button data-gr="${i}" aria-pressed="${s.ex === i}">${t}</button>`).join('')}<button data-gb="own" aria-pressed="${s.ex < 0}">自分で決める</button></div>
         ${s.ex >= 0 ? `<p class="ord">${s.l[s.ex].t ? `<b>${s.l[s.ex].t}</b>` : ''}${s.l[s.ex].o}</p>` : `${moves()}${s.combo['@res'] !== undefined ? `<p class="note">共振は、計算機で決めた${s.combo['@res']}回で計算します。</p>` : ''}`}</div>
       <div class="dts">${det('opt', `<span>くわしい条件</span><small>${diff.join('、') || '敵・ブレイク・触媒など'}</small>`, () => `${s.full ? whose(s) : ''}<div class="g">${more.map(k => `<label class="f">${OPT[k][0]}${s.full && k === 'ult' ? '（全員）' : ''}${drop(OPT[k][1], o[k], `data-go="${k}"`)}</label>`).join('')}</div>${foes(s)}<p class="note">レベルとスキルレベルは、<a href="#calc">計算機</a>に入っている設定を使います。</p>`)}
-      ${n ? det('rule', `<span>効果の数え方を直す</span>${nfx ? `<small>${nfx}件変更中</small>` : ''}`, () => rules(s)) : ''}</div>`);
+      ${n ? det('rule', `<span>効果の数え方を直す</span>${nfx ? `<small>${nfx}件変更中</small>` : ''}`, () => rules(s)) : ''}</div>
+      <div class="rst"><button class="btn" data-tool="all">すべての設定をリセット</button></div>${A.undone()}`);
   }
   /* 全員分を選ぶときに、だれのダメージを大きくするか。支援役と回復役も選べる（2026-12-31の利用者の要望） */
   function whose(s) {
@@ -252,6 +253,7 @@
     if (d.gc) { if (d.gc !== s.id) { own = ''; swap(s, d.gc); } }
     else if (d.gp) A.openPick(d.gp === 'main' ? 'main' : +d.gp);
     else if (d.mall) A.mall(d.mall);
+    else if (d.tool) A.tool(d.tool);
     else if (d.gr) { if (+d.gr === s.ex) return; if (s.ex < 0 && some(s.combo)) mine[s.id] = s.combo; own = ''; A.combine(s.l[d.gr].k); }
     else if (d.ga || d.gd) { const i = d.ga || d.gd, k = { ...s.combo }, n = (k[i] || 0) + (d.ga ? 1 : -1); if (n > 0) k[i] = n; else delete k[i]; own = s.id; A.combine(some(k) ? k : {}); }
     else if (d.gs === 'undo') { const l = past.was; past = null; A.rearm(l); }
@@ -275,6 +277,9 @@
     else if (d.gb === 'wear') { const y = shown.cur.best; undo = { id: s.id, was: pickOf(s.b), combo: s.raw, to: wearOf(y.b) }; if (flat(s.raw) !== flat(s.combo)) A.combine(s.combo); A.equip(pickOf(y.b)); }
     else if (d.gb === 'undo') { const u = undo; undo = null; A.equip(u.was); if (flat(u.combo) !== flat(s.raw)) A.combine(u.combo); }
   });
+  /* リセット（app.js の tool）用。memo＝このページの条件と、技の回数・装備の控え、renew＝それを入れ替える（なければ最初の状態にする）。描き直しは app.js の render から来る */
+  const memo = () => ({ o, own, mine, moves, past, undo });
+  function renew(m = { o: START(), own: '', mine: {}, moves: {}, past: null, undo: null }) { ({ o, own, mine, past, undo } = m); for (const k in moves) delete moves[k]; Object.assign(moves, m.moves); duo = null; pass++; hold = ''; save(); }
+  window.SPFIND = { get busy() { return !!job; }, get shown() { return shown; }, get opt() { return o; }, get duo() { return duo; }, now, memo, renew }; /* memo・renew のほかは、card.js とテスト用 */
   addEventListener('sp-draw', draw); addEventListener('hashchange', draw); draw();
-  window.SPFIND = { get busy() { return !!job; }, get shown() { return shown; }, get opt() { return o; }, get duo() { return duo; }, now }; /* card.js とテスト用 */
 })();

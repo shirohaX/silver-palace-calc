@@ -86,7 +86,7 @@
     s.v = 4;
   }
   const blank = () => ({ v: 9, cur: '1001', b: {}, enemy: { key: 'te', stun: false, loss: 100, st: 0, gauge: 2000, gv: 0, ...ENEMY[0][2], res: { ...ENEMY[0][2].res } }, allies: [{}, {}, {}], sel: '', combo: {}, pin: null, cmp: 'ench', filt: '' });
-  let st = blank(), undo = null, tool = '', sheet = false; /* sheet＝画面下のコンボ内訳を開いているか。  undo＝直前のリセット前の状態、tool＝リセット欄の表示（''・ask・done） */
+  let st = blank(), undo = null, sheet = false; /* sheet＝画面下のコンボ内訳を開いているか、undo＝直前のリセット前の状態（下の「リセット」） */
   /* 全キャラの装備・啓示・追記・モーティヴと、味方の装備だけを初期値へ。レベルや心象深度、触媒は残す */
   function regear() {
     for (const id in st.b) { if (!E.CM.has(id)) continue; const n = fresh(id); for (const k of ['mot', 'gear', 'rev']) st.b[id][k] = n[k]; }
@@ -105,7 +105,7 @@
   const me = () => (st.b[st.cur] ||= fresh(st.cur));
   const full = o => ({ ...me(), enemy: st.enemy, allies: st.allies, ...o });
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* 保存不可 */ } };
-  const opened = new Set(['b', 'fx']);
+  const opened = new Set(['b', 'fx', 'z']);
 
   /* ---- 部品 ---- */
   /* 画面の差分更新。操作中の選択欄を作り直さないので、スマホで選択画面が開き直さない */
@@ -211,7 +211,7 @@
     const any = l.some(a => a.char), to = st.allies.map(a => a.char ? l.findIndex(x => x.char === a.char) : -1);
     /* 効果のオン・オフの名前には枠の番号が入る（al0_…）。残る人の分は新しい枠へ移し、いなくなった人の分は消す（次の人に引き継がないため）。全員外したときは、戻せるように残す */
     if (any) for (const b of Object.values(st.b)) b.fx = Object.fromEntries(Object.entries(b.fx || {}).map(([k, v]) => { const m = /^al(\d)_(.*)/.exec(k); return !m ? [k, v] : to[m[1]] >= 0 ? [`al${to[m[1]]}_${m[2]}`, v] : null; }).filter(Boolean));
-    undo = null; tool = ''; left = any ? null : st.allies; st.allies = l; render(1);
+    left = any ? null : st.allies; st.allies = l; render(1);
   }
   /* 一覧を開かずに、全員を外すボタンと、その取り消し。計算機と「最適装備」で共通 */
   const mateAll = (cls = '') => (k => k ? `<button${cls && ` class="${cls}"`} data-mall="${k}" aria-label="${k === 'out' ? '味方を全員外す' : '外した味方を戻す'}">${k === 'out' ? '全員外す' : '味方を戻す'}</button>` : '')(st.allies.some(a => a.char) ? 'out' : left ? 'back' : '');
@@ -228,6 +228,29 @@
     /* 残りの味方が持つ「発動中の効果」の番号（al0_…）も、入れ替わった枠に合わせる。その人を計算するとき、その人がいた枠には、計算していたキャラが入る */
     if (at >= 0) st.allies.forEach((a, m) => { const o = m !== at && a.char && st.b[a.char]; if (o) o.fx = Object.fromEntries(Object.entries(o.fx || {}).map(([k, v]) => [k.replace(/^al(\d)_/, (t, i) => +i === at ? `al${m}_` : +i === m ? `al${at}_` : t), v])); });
     st.cur = id; st.sel = ''; st.combo = {}; if (con) me().con = con;
+  }
+
+  /* ---- リセット ---- 「最適装備」と計算機で共通。どれも確認の画面を出し、直後なら元に戻せる（2026-12-31の利用者の要望）。
+     undo＝{ t 知らせる文, s 戻す前の st, g 戻す前の「最適装備」の条件（find.js の memo）, to 戻した直後の状態 }。そのあとに何か変えたら、変えた分まで消さないように、取り消しは終わりにする（render） */
+  const RESET = {
+    one: { b: 'このキャラをおすすめ構成に戻す', q: () => `${esc(E.shortName(E.CM.get(st.cur)))}の設定を<wbr>リセットしますか？`, p: () => '<p>レベル、スキルレベル、心象深度、装備、触媒、発動中の効果、手動補正が、おすすめ構成に戻ります。</p><p>味方、敵、技の回数は変わりません。</p>', t: 'リセットしました。', f() { delete st.b[st.cur]; st.sel = ''; } },
+    gear: { b: '全キャラの装備をおすすめに戻す', q: () => '全キャラの装備を<wbr>リセットしますか？', p: () => '<p>装備、啓示、追記、モーティヴと、味方の装備が、おすすめに戻ります（研究段階と共感も）。</p><p>レベル、スキルレベル、心象深度、触媒、敵の設定は変わりません。</p>', t: 'おすすめに戻しました。', f: regear },
+    all: { b: 'すべての設定をリセット', q: () => 'すべての設定を<wbr>リセットしますか？', p: () => `<p>「最適装備」と計算機の次の設定が、最初の状態に戻ります。</p><ul><li>全キャラのレベル、心象深度、装備、効果のオン・オフ</li><li>味方の装備、使う技の回数、装備を調べる人数（1人）</li><li>くわしい条件、敵、効果の数え方、装備の固定、記録した値</li></ul><p>選んでいるキャラ（${[st.cur, ...st.allies.map(a => a.char).filter(Boolean)].map(id => esc(E.shortName(E.CM.get(id)))).join('、')}）は、そのままです。</p>`, t: 'リセットしました。', f() { st = { ...blank(), cur: st.cur, allies: st.allies.map(a => a.char ? ally(a.char) : {}) }; left = prev = null; window.SPFIND.renew(); } },
+  };
+  const mark = () => JSON.stringify([st.cur, st.b, st.enemy, st.allies, st.combo, st.pin, window.SPFIND.memo()]), undone = () => undo && undo.to === mark() ? `<div class="row und" role="status"><b>${undo.t}</b><button class="btn" data-tool="undo">元に戻す</button></div>` : '';
+  let rsd = null;
+  /* k＝RESET の名前なら確認の画面を出す、undo なら元に戻す */
+  function tool(k) {
+    if (k === 'undo') { const u = undone() && undo; undo = null; if (u) { st = JSON.parse(u.s); window.SPFIND.renew(JSON.parse(u.g)); } return render(1); }
+    if (!rsd) {
+      rsd = document.createElement('dialog'); rsd.id = 'rsd'; rsd.setAttribute('aria-labelledby', 'rsh'); document.body.append(rsd);
+      rsd.addEventListener('click', e => { const t = e.target.closest('button'), go = t && t.dataset.go; if (t || e.target === rsd) rsd.close(); if (go) wipe(go); }); /* 枠の外を押したら、やめる */
+    }
+    const r = RESET[k]; rsd.innerHTML = `<div><h2 id="rsh">${r.q()}</h2>${r.p()}<p class="note">リセットした直後なら、「元に戻す」で取り消せます。</p><div class="row"><button class="btn" type="button" autofocus>やめる</button><button class="btn on" type="button" data-go="${k}">リセットする</button></div></div>`; rsd.showModal();
+  }
+  function wipe(k) {
+    const s = JSON.stringify(st), g = JSON.stringify(window.SPFIND.memo()), { t, f } = RESET[k]; undo = null; f(); me(); undo = { t, s, g, to: mark() }; render(1);
+    const n = [...document.querySelectorAll('[data-tool=undo]')].find(x => x.offsetParent); if (n) n.scrollIntoView({ block: 'center', behavior: 'instant' }); /* 上の欄が短くなっても、「元に戻す」が見えるようにする */
   }
 
   function renderInputs(R) {
@@ -261,11 +284,7 @@
       sec('fx', '発動中の効果', `${on} / ${cnt.length} 件`, `<div class="row"><button class="btn" data-allfx="1">すべて発動</button><button class="btn" data-allfx="0">すべて解除</button></div>${lack.length ? `<p class="note"><b>効果が未登録のため、計算に含まれていません：${esc([...new Set(lack)].join('、'))}</b></p>` : ''}<div>${own.map(fxRow).join('') || '<p class="note">条件付きの効果はありません。</p>'}</div>${al.length ? `<h3 style="font-size:17px">味方から</h3><div>${al.map(fxRow).join('')}</div>` : ''}<p class="note">初期状態は全効果が最大の「理想条件」です。実戦に合わせて外してください。</p>`) +
       sec('e', '敵', `Lv.${st.enemy.lv}・防御${st.enemy.def}${st.enemy.stun ? '・ブレイク中' : ''}`, `${enemyForm({ sel, inp, chk }, [c.el])}<p class="note">攻撃力+30%は、仮想実験の長期課題で、戦闘開始から60秒間だけ効きます。ほかの敵や60秒を過ぎたあとは、オフにしてください。ブレインストーミングの効果は期間ごとに変わるため、入れていません。オフにして、ゲーム内の説明にある値を「手動補正」か敵の耐性に入れてください。</p><p class="note">共振ゲージの大きさは、コンボの共振の回数に使います。プリセットを替えても変わらないので、別に選んでください。</p><p class="note">ブレイク中の+20%は情報源で食い違います。詳しくは「出典と注意」へ。</p>`) +
       sec('x', '手動補正', Object.values(b.man).filter(Boolean).length ? '入力あり' : 'なし', `<div class="g">${['atkPct', 'flatAtk', 'critRate', 'critDmg', 'ampRate', 'ampMult', 'allDmg', 'el_' + c.el, 'deep', 'taken', 'defIgnore', 'pen_' + c.el, 'finalDmgPct', 'stunDmgBonus', 'resonanceEfficiency'].map(k => inp(E.statName(k) + (k === 'flatAtk' ? '（実数）' : '（%）'), 'man.' + k, b.man[k])).join('')}</div>`) +
-      `<div class="row" style="margin:14px 0"><button class="btn" data-reset="1">このキャラをおすすめ構成に戻す</button></div>` +
-      sec('z', 'まとめてリセット', '全キャラ・保存データ', (tool === 'ask' ? `<p style="margin:0"><b>保存データをすべて消しますか？</b> 全キャラの設定、味方、敵の設定が初期値に戻ります。</p><div class="row"><button class="btn on" data-tool="wipe">すべて消す</button><button class="btn" data-tool="no">やめる</button></div>` :
-        `<div class="row"><button class="btn" data-tool="gear">全キャラの装備をおすすめに戻す</button><button class="btn" data-tool="ask">保存データをすべて消す</button></div>`) +
-        (tool === 'done' && undo ? `<div class="row" role="status" style="align-items:center"><b>${undo.t}</b><button class="btn" data-tool="undo">元に戻す</button></div>` : '') +
-        '<p class="note">「装備をおすすめに戻す」は、装備、啓示、追記、モーティヴと、味方3人の装備だけを戻します（装備と啓示の研究段階、共感も初期値になります）。キャラのレベル、スキルレベル、心象深度、触媒、敵の設定は残ります。</p>'));
+      sec('z', 'リセット', '設定を最初の状態に戻す', `<div class="rst">${Object.keys(RESET).map(k => `<button class="btn" data-tool="${k}">${RESET[k].b}</button>`).join('')}</div>${undone()}<p class="note">押すと確認の画面が出ます。「すべての設定」には、「最適装備」の条件と装備の固定も入ります。</p>`));
   }
 
   /* ---- 結果 ---- */
@@ -294,6 +313,7 @@
   }
   let last, noteOpen = false, bump = 0; /* noteOpen＝共振の「計算のしかたと注意」を開いているか、bump＝いま足した技で共振が何回増えたか */
   function render(panel) {
+    if (undo && undo.to !== mark()) { undo = null; panel = 1; }
     const R = E.calc(full()); last = R;
     if (st.sel !== '@res' && !(st.sel === '@combo' && Object.values(st.combo).some(Boolean)) && !R.moves.some(x => x.m.id === st.sel)) st.sel = defSel(R);
     document.documentElement.style.setProperty('--el', COL[R.c.el]);
@@ -458,7 +478,7 @@
   /* 装備・啓示・モーティヴをまとめて替えたときの伸び（どれも省略できる） */
   const mix = ({ suit, rev, mot }, sel, list = []) => sandbox(list, () => { st.sel = sel; const b = me(), fx = eased([suit && PRE.suit, rev && PRE.rev, mot && PRE.mot].filter(Boolean)), base = metric(E.calc(full({ fx }))); return metric(E.calc(full({ gear: suit ? b.gear.map(g => ({ ...g, suit })) : b.gear, rev: rev ? { ...b.rev, id: rev } : b.rev, mot: mot ? { ...b.mot, id: mot } : b.mot, fx }))) / base - 1; });
   $('calc').addEventListener('change', e => {
-    const t = e.target; undo = null; tool = ''; /* 入力を変えたあとに「元に戻す」で消さない */
+    const t = e.target; 
     if (t.dataset.fx) { me().fx[t.dataset.fx] = t.type === 'checkbox' ? +t.checked : +t.value; render(1); } else if (t.dataset.n) setTimeout(() => { if (!document.activeElement || !document.activeElement.dataset.n) render(1); }, 250); else if (t.dataset.p) { set(t.dataset.p, t.value, t); render(1); }
   });
   $('calc').addEventListener('input', e => { const t = e.target; if (t.dataset.n) { set(t.dataset.p, t.value, t); render(0); } });
@@ -478,22 +498,14 @@
     const t = e.target.closest('button,tr[data-m],.ct'); if (!t || t.disabled || t.classList.contains('ct')) return; const d = t.dataset;
     if (d.pk) openPick(d.pk === 'main' ? 'main' : +d.pk);
     else if (d.pkx) shut();
-    else if (d.char && pk === 'main') { undo = null; tool = ''; choose(d.char); shut(); render(1); }
+    else if (d.char && pk === 'main') { choose(d.char); shut(); render(1); }
     else if (d.char || d.seat || d.none) { if (d.none) { trio = ['', '', '']; aim = -1; over = false; } else if (d.seat && !trio[d.seat]) { aim = +d.seat; over = false; } else toggle(d.char || trio[d.seat]); renderPick(); }
     else if (d.ok) settle();
     else if (d.mall) mall(d.mall);
     else if (d.fel !== undefined || d.frl !== undefined) { if (d.fel !== undefined) fEl = d.fel; if (d.frl !== undefined) fRole = d.frl; renderPick(); }
     else if (d.allfx) { const b = me(); last.fxs.forEach(f => { if (!f.fixed) { if (+d.allfx) delete b.fx[f.id]; else b.fx[f.id] = 0; } }); render(1); }
-    else if (d.tool) {
-      const keep = t => { undo = { t, s: JSON.stringify(st) }; tool = 'done'; };
-      if (d.tool === 'gear') { keep('全キャラの装備をおすすめに戻しました。'); regear(); }
-      else if (d.tool === 'wipe') { keep('保存データをすべて消しました。'); st = blank(); left = null; }
-      else if (d.tool === 'undo') { if (undo) st = JSON.parse(undo.s); undo = null; tool = ''; }
-      else tool = d.tool === 'ask' ? 'ask' : '';
-      render(1);
-    }
+    else if (d.tool) tool(d.tool);
     else if (d.card) window.SPCARD.open('calc'); /* card.js */
-    else if (d.reset) { undo = null; tool = ''; delete st.b[st.cur]; st.sel = ''; render(1); }
     else if (d.pin) { st.pin = +d.pin ? { char: st.cur, sel: st.sel, v: metric(last) } : null; render(0); }
     else if (d.add || d.del || d.hand) { /* コンボを増減したら、結果欄もコンボの合計にする。空になったら、前に見ていた技へ戻す */
       const id = d.hand ? '@res' : d.add || d.del, was = Math.floor(charge(last) / last.e.gauge + 1e-9);
@@ -530,19 +542,19 @@
     if (!a.char) return null; const b = st.b[a.char] || fresh(a.char), keep = (E.suitOf(b) || '') === (a.suit || '');
     return { ...b, con: a.con, mot: { ...b.mot, id: a.mot || '', ref: a.ref || 1 }, gear: keep ? b.gear : b.gear.map(g => ({ ...g, suit: a.suit || '' })), rev: { ...b.rev, id: a.rev || '', add: a.rev ? b.rev.add : [] }, cats: (a.cats || []).filter(Boolean) };
   }));
-  function equip(o) { undo = null; tool = ''; Object.assign(me(), copy(o)); render(1); }
+  function equip(o) { Object.assign(me(), copy(o)); render(1); }
   /* 編成の全員の装備一式を替える。l は { キャラ: { gear rev mot cats fx } か null（まだ開いていないキャラに戻す）}、allies は味方の枠（なければ l から作る）。元に戻すための、替える前の l と allies を返す */
   function outfit(l, allies) {
     const was = { l: Object.fromEntries(Object.keys(l).map(id => [id, st.b[id] ? (({ gear, rev, mot, cats, fx }) => copy({ gear, rev, mot, cats, fx }))(st.b[id]) : null])), allies: copy(st.allies) };
-    undo = null; tool = ''; for (const id in l) if (l[id]) st.b[id] = { ...st.b[id] || fresh(id), ...copy(l[id]) }; else if (id !== st.cur) delete st.b[id];
+    for (const id in l) if (l[id]) st.b[id] = { ...st.b[id] || fresh(id), ...copy(l[id]) }; else if (id !== st.cur) delete st.b[id];
     st.allies = copy(allies || st.allies.map(a => { const g = l[a.char]; return g ? { ...a, suit: E.suitOf(g) || '', mot: g.mot.id, ref: g.mot.ref, rev: g.rev.id, cats: g.cats } : a; })); render(1); return was;
   }
   /* 「最適装備」のページからの操作。take＝キャラを替える、combine＝コンボを入れ替える、rearm＝味方3人の設定を入れ替える、edit＝計算機の入力欄1つ（data-p の名前）を書き換える。el＝押した欄（数字の欄とオン・オフのときに要る） */
-  function take(id) { undo = null; tool = ''; pk = 'main'; choose(id); render(1); }
+  function take(id) { pk = 'main'; choose(id); render(1); }
   function combine(k) { st.combo = copy(k); show(Object.values(st.combo).some(Boolean) ? '@combo' : ''); render(0); }
   /* 味方3人の設定を入れ替える。計算するキャラが付けている触媒は、同じ物を2人に付けられないので外す */
-  function rearm(l) { undo = null; tool = ''; st.allies = copy(l).map(a => a.char ? { ...a, cats: a.cats.map(k => me().cats.includes(k) ? '' : k) } : a); render(1); }
-  function edit(p, v, el) { undo = null; tool = ''; set(p, String(v), el || { dataset: {} }); render(1); }
+  function rearm(l) { st.allies = copy(l).map(a => a.char ? { ...a, cats: a.cats.map(k => me().cats.includes(k) ? '' : k) } : a); render(1); }
+  function edit(p, v, el) { set(p, String(v), el || { dataset: {} }); render(1); }
   const PAGES = ['gear', 'calc', 'data', 'help', 'rules', 'sources']; /* 先頭が、最初に開くページ */
   function route() {
     if (SPP.page !== 'gear') return; /* 公開版で切り替えるのは、先頭のページの最適装備と計算機だけ */
@@ -560,6 +572,6 @@
   if (hot && hot.ready) hot.ready(start); else start(hot && hot.data);
   /* 装備の研究段階の短い表示。4部位でそろっていなければ出さない */
   const study = b => { const l = new Set(b.gear.map(g => +g.ref || 0)); return l.size === 1 ? `研究${[...l][0]}` : ''; };
-  window.SPA = { route, day, rec, locked, study, fmt, COL, put, face, art, medal, setup, squad, outfit, equip, take, combine, edit, ally, rearm, openPick, mateAll, mall, mateForm, enemyForm, enemyText, catWarn, slots: SLOT, catHolder, vText, target, trial, rank, mix, enchLabel, enchIds: ENCHD, it, get last() { return last; }, get sel() { return st.sel; }, inCombo, comboSum, comboSize, byHand, tm };
+  window.SPA = { route, day, rec, locked, study, fmt, COL, put, face, art, medal, setup, squad, outfit, equip, take, combine, edit, ally, rearm, openPick, mateAll, mall, tool, undone, settled: () => { if (undo && undo.to !== mark()) render(1); }, mateForm, enemyForm, enemyText, catWarn, slots: SLOT, catHolder, vText, target, trial, rank, mix, enchLabel, enchIds: ENCHD, it, get last() { return last; }, get sel() { return st.sel; }, inCombo, comboSum, comboSize, byHand, tm };
   route();
 })();
