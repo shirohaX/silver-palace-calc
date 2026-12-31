@@ -120,7 +120,7 @@
   function foes(s) {
     const at = `data-ge`, mk = { sel: (t, p, l, v) => `<label class="f">${t}${drop(l.map(([k, n]) => [esc(k), esc(n)]), v ?? '', `${at}="${p}"`)}</label>`, inp: (t, p, v, step = 'any') => `<label class="f">${t}<input type="number" inputmode="decimal" step="${step}" ${at}="${p}" data-n="1" value="${esc(v ?? '')}"></label>`, chk: (t, p, v) => `<label class="chk"><input class="sw" type="checkbox" ${at}="${p}"${v ? ' checked' : ''}><span>${t}</span></label>` };
     const who = s.full ? s.dealer : s.team ? s.b.allies.map(a => a.char).filter(i => i && B.isAtk(i)) : [s.id];
-    return `<div class="set"><h3>敵</h3>${A.enemyForm(mk, [...new Set(who.map(i => E.CM.get(i).el))])}<p class="note"><b>計算機の「敵」と同じ設定です。</b>ここで変えると、計算機の値も変わります。</p><p class="note">「ブレイク中」をオンにすると、使う技を全部、ブレイク中の敵に当てたとみなします。オフのときも、致命攻撃だけはブレイク中の値です。</p><p class="note">攻撃力+30%は、仮想実験の長期課題で、最初の60秒だけ効きます。60秒を過ぎたあとの装備を見るときは、オフにしてください。</p></div>`;
+    return `<div class="set"><h3>敵</h3>${A.enemyForm(mk, [...new Set(who.map(i => E.CM.get(i).el))])}<p class="note"><b>計算機の「敵」と同じ設定です。</b>ここで変えると、計算機の値も変わります。</p><p class="note">「ブレイク中」をオンにすると、使う技を全部、ブレイク中の敵に当てたとみなします。<b>合計が下がることがあります。</b>制圧ダメージの上乗せがなくなるためです。防御損耗で伸びるのは致命攻撃だけで、致命攻撃はオフのときもブレイク中の値です。</p><p class="note">「ブレイク中の被ダメージ増」は、0%が動画の実測と合います。20%とする資料もありますが、実測は見つかっていません。</p><p class="note">攻撃力+30%は、仮想実験の長期課題で、最初の60秒だけ効きます。60秒を過ぎたあとの装備を見るときは、オフにしてください。</p></div>`;
   }
   /* 装備を選ぶ人：選んだキャラだけか、編成の全員か */
   function whom(s) {
