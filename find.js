@@ -125,7 +125,7 @@
   /* 装備を選ぶ人：選んだキャラだけか、編成の全員か */
   function whom(s) {
     const l = s.b.allies.map((a, i) => ({ a, i })).filter(x => x.a.char), n = l.length + 1; if (n < 2) return '';
-    return `<div class="seg all4" role="group" aria-label="装備を選ぶキャラ"><button data-gw="one" aria-pressed="${!s.full}">${nm(s.id)}だけ選ぶ</button><button data-gw="all" aria-pressed="${s.full}">${n}人全員を選ぶ</button></div>${s.dealer.length ? '' : `<p class="ord">火力役と制圧役がいないので、「${n}人全員を選ぶ」を押すと、${nm(s.id)}のダメージが大きくなるように選びます。</p>`}${s.full ? `<p class="ord"><b>${n}人の装備を、まとめて選びます。</b>${both(s.dealer)}が、いちばん大きくなる組み合わせです。だれのダメージにするかは、「くわしい条件」で変えられます。味方の技は、それぞれの「ローテーション例」の1周分です。${s.odd.some(i => i !== s.id) ? `${s.odd.filter(i => i !== s.id).map(nm).join('と')}は、自分で選んだ回数のままです。` : ''}</p>` : ''}`;
+    return `<div class="seg all4" role="group" aria-label="だれの装備を調べるか"><button data-gw="one" aria-pressed="${!s.full}">1人の装備を調べる<small>${nm(s.id)}だけ</small></button><button data-gw="all" aria-pressed="${s.full}">全員の装備を調べる<small>味方も入れて${n}人</small></button></div>${s.dealer.length ? '' : `<p class="ord">火力役と制圧役がいないので、「全員の装備を調べる」を押すと、${nm(s.id)}のダメージが大きくなるように選びます。</p>`}${s.full ? `<p class="ord"><b>味方も入れて、${n}人の装備をまとめて調べます。</b>${both(s.dealer)}が、いちばん大きくなる組み合わせです。だれのダメージにするかは、「くわしい条件」で変えられます。味方の技は、それぞれの「ローテーション例」の1周分です。${s.odd.some(i => i !== s.id) ? `${s.odd.filter(i => i !== s.id).map(nm).join('と')}は、自分で選んだ回数のままです。` : ''}</p>` : ''}`;
   }
   /* 凸の数：編成の全員の心象深度と、モーティヴの共感。どちらの選び方でも同じ場所に出す */
   function cons(s) {
@@ -139,7 +139,7 @@
   function mates(s) {
     const l = s.b.allies.map((a, i) => ({ a, i, c: E.CM.get(a.char) })).filter(x => x.a.char), off = l.filter(x => !std(x.a)), who = l => l.map(x => esc(E.shortName(x.c))).join('・'), me = E.CM.get(s.id), same = l.filter(x => x.c.el === me.el); if (!l.length) return '';
     const wear = a => [a.suit ? E.SM.get(a.suit).n : 'セットなし', a.mot ? `★${E.MM.get(a.mot).r} ${E.MM.get(a.mot).n}${a.ref > 1 ? `（共感${a.ref}）` : ''}` : 'モーティヴなし', a.rev ? E.RM.get(String(a.rev)).n : '啓示なし', ...a.cats.filter(Boolean).map(k => E.KM.get(k)[1])].filter(Boolean);
-    return `<p class="ord"><b>味方の装備は固定です。</b>${!off.length && l.every(x => A.rec(x.a.char)[0]) ? `次のおすすめ装備（触媒はなし）で計算します。` : '次の装備で計算します。'}</p>
+    return `<p class="ord"><b>${nm(s.id)}の装備だけを調べます。</b>味方の装備は変えずに、${!off.length && l.every(x => A.rec(x.a.char)[0]) ? '次のおすすめ装備（触媒はなし）' : '次の装備'}で計算します。</p>
       <div class="dts mgs">${l.map(({ a, i, c }) => det(`al${i}`, `<span>${esc(E.shortName(c))}<small>${wear(a).map(t => `<i>${esc(t)}</i>`).join('')}</small></span>`, () => A.mateForm(a, i, (t, p, list, v) => /\.con$/.test(p) ? '' : `<label class="f">${t}${drop(list.map(([k, n]) => [esc(k), esc(n)]), v ?? '', `data-ge="${p}"`)}</label>`) + (off.length > 1 && !std(a) ? `<div><button class="btn" data-gs="${i}">${esc(E.shortName(c))}だけおすすめに戻す</button></div>` : ''))).join('')}</div>${off.length ? '<div><button class="btn" data-gs="all">味方の装備をおすすめに戻す</button></div>' : past && past.to === key(s.b.allies) ? '<div><button class="btn" data-gs="undo">戻す前の味方の装備にする</button></div>' : ''}${A.catWarn([])}${same.length ? `<p class="note">${who(same)}は、${esc(E.shortName(me))}と同じ${E.EL[me.el]}属性です。味方が溜める共振は入らないので、共振の回数と1回の威力が実戦と違います。</p>` : ''}`;
   }
   /* 発動条件の判定を、効果ごとに直す欄 */
@@ -187,7 +187,7 @@
   function out(s) {
     const c = E.CM.get(s.id), name = esc(E.shortName(c)), y = shown && shown.cur.best, free = shown && !(s.full ? s.held : Object.keys(shown.p)).length, wait = !!job, ok = y && !wait, no = !some(s.combo), [what, more] = y ? sum(s, y) : ['&nbsp;', '&nbsp;'];
     $('g-top').style.setProperty('--pt', A.art(s.id)); $('g-top').setAttribute('aria-busy', wait); $('g-ans').classList.toggle('wt', wait);
-    put($('g-top'), `<h2>${s.full ? `${crewOf(s).length}人の最適装備` : `${name}の最適装備`}</h2><p class="big">${y ? fmt(y.v) : '―'}</p><p>${what}</p>${each(s, y)}${more ? `<p>${more}</p>` : ''}<div class="st">${wait ? `<span>${job[0] === 'p' ? `${crewOf(s).length}人の装備を選んでいます` : shown ? '計算し直しています' : '計算しています'}… ${Math.round(at * 100)}%</span><span class="pg"><i style="width:${at * 100}%"></i></span>` : no ? '<span>「使う技」の＋を押すと、計算を始めます</span>' : ok ? free ? '<b>調べた組み合わせの中で1位</b>' : `<b>1位の${pct(y.v / shown.top)}</b><button data-gb="free">1位の装備に戻す</button>` : ''}</div>`);
+    put($('g-top'), `<h2>${s.full ? `${crewOf(s).length}人の最適装備` : `${name}の最適装備`}</h2><p class="big">${y ? fmt(y.v) : '―'}</p><p>${what}</p>${each(s, y)}${more ? `<p>${more}</p>` : ''}<div class="st">${wait ? `<span>${job[0] === 'p' ? `${crewOf(s).length}人の装備を調べています` : shown ? '計算し直しています' : '計算しています'}… ${Math.round(at * 100)}%</span><span class="pg"><i style="width:${at * 100}%"></i></span>` : no ? '<span>「使う技」の＋を押すと、計算を始めます</span>' : ok ? free ? '<b>調べた組み合わせの中で1位</b>' : `<b>1位の${pct(y.v / shown.top)}</b><button data-gb="free">1位の装備に戻す</button>` : ''}</div>`);
     bar(s, y, wait);
     if (!shown) return put($('g-ans'), no || wait ? '' : bad ? '<p class="msg">計算の途中で止まりました。キャラを選び直しても止まるときは、「出典と注意」のお問い合わせから知らせてください。</p>' : '');
     if (!y) return put($('g-ans'), `<p class="msg">${+o.ult ? `必殺チャージ効率${Math.round(o.ult * 100)}%以上になる組み合わせがありません。「くわしい条件」で下限を下げてください。` : 'この技の組み合わせには、ダメージの出る技がありません。'}${free ? '' : '固定を外すと見つかることがあります。'}</p>${free ? '' : '<div class="row"><button class="btn" data-gb="free">固定を全部外す</button></div>'}`);
