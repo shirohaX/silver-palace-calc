@@ -10,7 +10,7 @@
    効果の数え方：装備の効果は、コンボの技で発動できるものだけを数える（update.js の WHEN）。溜まる数は、コンボの中で溜まる数まで。順番と続く時間は見ない。
    キャラ自身と味方の効果は、計算機の「発動中の効果」の設定のまま（どの装備でも同じなので、順位にはほとんど影響しない）。
    探し方：engine.js と同じ式を、同じ形のヒットごとにまとめた速い計算 value() で、セット×啓示×モーティヴの全部について、追記4枠と触媒の組み合わせを交互に選び直す。上位は、追記×触媒の全部の組み合わせを調べ、最後に engine.js で計算し直して順位を決める。
-   支援・回復役：opt.team に味方の設定とコンボを渡すと、本人ではなく、攻撃役（火力・制圧の味方）のダメージの合計で選ぶ（crew）。同点なら、必殺チャージ効率が必要量に届く物、本人のダメージが大きい物の順。
+   支援・回復役：opt.team に味方の設定とコンボを渡すと、本人ではなく、攻撃役（火力・制圧の味方）のダメージの合計で選ぶ（crew）。攻撃役は、opt.aim（キャラの番号の配列）で、役割と関係なく決められる。同点なら、必殺チャージ効率が必要量に届く物、本人のダメージが大きい物の順。
    部位ごとに別のセットを付ける場合（セット効果なし）も調べる。確かめ方は tests/best.js（小さな範囲での総当たりとの一致）。 */
 (function (root) {
   'use strict';
@@ -74,7 +74,7 @@
   /* ---- 支援・回復役 ---- 装備を、攻撃役のダメージの合計で選ぶ（2026-12-30の利用者の指示）。4人の合計で選ぶと、支援役にも火力用の装備が付くため、使わない（docs/SPEC.md）
      opt.team は、味方の枠の順の [{ b 計算機の設定, k コンボ }]（空の枠は null）。本人の設定 b と同じ形。
      装備の効果は、4人とも「自分の技で発動でき、自分のステータスが条件に届くもの」だけを数える。キャラ自身の効果は、計算機の「発動中の効果」のまま */
-  const ATK = /火力|制圧/, isAtk = id => ATK.test(E.CM.get(id).role), aims = team => (team || []).filter(p => p && isAtk(p.b.char)), suffix = f => f.id.replace(/^my_/, '');
+  const ATK = /火力|制圧/, isAtk = id => ATK.test(E.CM.get(id).role), hits = (opt, id) => opt.aim ? opt.aim.includes(id) : isAtk(id), /* hits＝ダメージを合計に入れる人（攻撃役）か */ suffix = f => f.id.replace(/^my_/, '');
   const formOf = b => ({ char: b.char, con: b.con, suit: E.suitOf(b) || '', mot: b.mot.id || '', ref: b.mot.ref, rev: b.rev.id || '', cats: b.cats.filter(Boolean) }); /* 味方の枠に入れる形 */
   const bareOf = b => ({ ...b, mot: { ...b.mot, id: '' }, gear: b.gear.map(g => ({ ...g, suit: '' })), rev: { ...b.rev, id: '', add: [] }, cats: [] }), pad = l => [...l, {}, {}, {}].slice(0, 3);
   const reach = (f, from, to) => !(f.s === 'self' || (f.s === 'same' || f.s === 'sameall') && from !== to || (f.s === 'grav' || f.s === 'rad') && f.s !== to); /* 味方の効果 f が、属性 to のキャラに届くか（engine.js の effects と同じ） */
@@ -95,7 +95,7 @@
   const charged = (id, k) => { const v = X.ue[id][1].split(' '); return E.CM.get(id).mv.reduce((a, m, i) => a + v[i] * (k[m.id] || 0), 0); };
   function needUlt(id, k, team, laps) { const me = charged(id, k), sub = team.reduce((a, p) => a + (p ? charged(p.b.char, p.k) / 2 : 0), 0); return me > 0 ? Math.max(0, (X.ue[id][0] / laps - sub) / me) : 0; }
   function crew(b, combo, opt) {
-    const slot = b.allies.map((a, i) => a.char && opt.team[i] ? i : -1).filter(i => i >= 0), P = [{ b, k: combo }, ...slot.map(i => opt.team[i])], sets = setsOf(b, slot), aim = P.map((p, j) => j).filter(j => isAtk(P[j].b.char)), mine = aim[0] === 0, el = P.map(p => E.CM.get(p.b.char).el), foe = { foe: opt.foe, fx: opt.fx };
+    const slot = b.allies.map((a, i) => a.char && opt.team[i] ? i : -1).filter(i => i >= 0), P = [{ b, k: combo }, ...slot.map(i => opt.team[i])], sets = setsOf(b, slot), aim = P.map((p, j) => j).filter(j => hits(opt, P[j].b.char)), mine = aim[0] === 0, el = P.map(p => E.CM.get(p.b.char).el), foe = { foe: opt.foe, fx: opt.fx };
     const own = P.map((p, j) => Object.fromEntries(j ? Object.entries(p.b.fx || {}).filter(([k]) => /^self_/.test(k)) : Object.entries(sets[0]).map(([k, n]) => ['self_' + k, n]))); let facts0 = null;
     /* 本人が g（装備）を付けたときの、4人の設定。味方どうしの効果でチャージ効率が変わるので、数え方は2回通す */
     function seat(g) {
@@ -142,13 +142,13 @@
      { v 攻撃役の合計, gear [本人, 味方の枠1〜3] の設定（空の枠は null）, slots { 味方の枠: 味方の枠に入れる形 }, none チャージ効率の下限に届かなかった人の番号 }
      opt.lims は、全員の分の固定 [本人, 味方の枠1〜3]。なければ、固定（lim）とチャージ効率の下限（ult）は本人だけに使う */
   function* pair(b, combo, opt) {
-    const P = [{ b, k: combo }, ...opt.team], sets = [setsOf(b, [])[0], ...[0, 1, 2].map(i => setsOf(b, [i])[1])], who = [0, 1, 2, 3].filter(i => !i || P[i] && (opt.all || !isAtk(P[i].b.char))), { lim, lims, ult, all, ...rest } = opt, limit = j => lims ? lims[j] : j ? undefined : lim, wear = x => JSON.stringify([formOf(x), x.gear, x.rev.add]);
+    const P = [{ b, k: combo }, ...opt.team], sets = [setsOf(b, [])[0], ...[0, 1, 2].map(i => setsOf(b, [i])[1])], who = [0, 1, 2, 3].filter(i => !i || P[i] && (opt.all || !hits(opt, P[i].b.char))), { lim, lims, ult, all, ...rest } = opt, limit = j => lims ? lims[j] : j ? undefined : lim, wear = x => JSON.stringify([formOf(x), x.gear, x.rev.add]);
     /* 番号 j の人から見た設定。g は4人の設定 */
     const view = (g, j) => {
       const l = [0, 1, 2, 3].filter(i => i !== j && P[i]), fx = j ? Object.fromEntries(Object.entries(P[j].b.fx || {}).filter(([k]) => /^self_/.test(k))) : b.fx; if (j) l.forEach((i, n) => Object.entries(sets[i]).forEach(([k, v]) => { fx[`al${n}_${k}`] = v; }));
       return [{ ...g[j], fx, enemy: b.enemy, allies: j ? pad(l.map(i => formOf(g[i]))) : b.allies.map((a, i) => P[i + 1] ? formOf(g[i + 1]) : a) }, P[j].k, { ...rest, ult: j && !all ? 0 : ult, lim: limit(j), team: j ? [0, 1, 2].map(n => l[n] === undefined ? null : { b: g[l[n]], k: P[l[n]].k }) : [1, 2, 3].map(i => P[i] && { b: g[i], k: P[i].k }) }];
     };
-    const turn = i => { const r = E.CM.get(P[i].b.char).role; return (ATK.test(r) ? 2e4 : /回復/.test(r) ? 1e4 : 0) + +P[i].b.char; }, order = who.slice().sort((i, j) => turn(i) - turn(j)), /* 支援、回復、攻撃役の順。だれを選んでいても同じ答えになるように、同じ役の中は番号の順 */ known = new Map(), none = new Set(), value = g => { const [x, k, q] = view(g, 0); return crew(x, k, { ...q, lite: 1 }).v(x); }; let done = 0;
+    const turn = i => { const id = P[i].b.char; return (hits(opt, id) ? 2e4 : /回復/.test(E.CM.get(id).role) ? 1e4 : 0) + +id; }, order = who.slice().sort((i, j) => turn(i) - turn(j)), /* 支援、回復、攻撃役の順。だれを選んでいても同じ答えになるように、同じ役の中は番号の順 */ known = new Map(), none = new Set(), value = g => { const [x, k, q] = view(g, 0); return crew(x, k, { ...q, lite: 1 }).v(x); }; let done = 0;
     const far = () => 1 - .5 ** (done / (order.length * 3)); /* 進み具合。何回かかるかは先に分からないので、だんだん1に近づける */
     /* 1人ずつ選び直す。rough＝全員が1回ずつ選んで合計が上がらなければ、そこでやめる（見込みを調べるとき） */
     function* solve(g, rough) {
@@ -182,7 +182,7 @@
     return { v: top.v, gear, slots: Object.fromEntries(who.filter(i => i).map(i => [i - 1, formOf(top.g[i])])), none: [...none].sort() };
   }
   const near1 = (a, b) => Math.abs(a / b - 1) < 1e-9;
-  const led = (b, opt) => !!opt.team && (isAtk(b.char) || aims(opt.team).length > 0), rate = (b, combo, opt) => led(b, opt) ? crew(b, combo, opt).rate(b) : score(b, combo, opt);
+  const led = (b, opt) => !!opt.team && [{ b }, ...opt.team].some(p => p && hits(opt, p.b.char)), rate = (b, combo, opt) => led(b, opt) ? crew(b, combo, opt).rate(b) : score(b, combo, opt);
 
   /* ---- 速い計算 ---- ステータスを番号付きの配列に置き、装備の1か所ごとの増分を足す */
   function table() {

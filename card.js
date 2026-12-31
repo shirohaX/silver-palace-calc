@@ -12,7 +12,7 @@
   /* ---- 画像に入れる内容 ---- */
   const levels = b => [`Lv.${parseInt(b.lv, 10)}`, `心象深度${ROM[b.con]}`, `スキルレベル ${['basic', 'skill', 'ult', 'chain'].map(k => b.sk[k]).join('/')}`, `装備★${b.gear[0].ra}・Lv.${b.gear[0].lv}`];
   const mates = b => { const l = b.allies.filter(a => a.char); return l.length ? l.map(a => E.shortName(E.CM.get(a.char)) + (a.con ? `（心象深度${ROM[a.con]}）` : '')) : ['なし']; };
-  const enemy = (b, ...el) => { const e = b.enemy; return [`Lv.${e.lv}`, `防御${fmt(e.def)}`, ...new Set(el.map(x => `${E.EL[x]}耐性${e.res[x] ?? 10}%`)), `共振耐性${e.abn}%`, e.env && '攻撃力+30%（長期課題）', e.stun && 'ブレイク中'].filter(Boolean); };
+  const enemy = (b, ...el) => { const e = b.enemy; return [`Lv.${e.lv}`, `防御${fmt(e.def)}`, ...new Set(el.map(x => `${E.EL[x]}耐性${e.res[x] ?? 10}%`)), `共振耐性${e.abn}%`, (e.gauge ?? 2000) !== 2000 && `共振ゲージ${fmt(e.gauge || e.gv || 2000)}`, e.env && '攻撃力+30%（長期課題）', e.stun && 'ブレイク中', e.loss > 100 && `防御損耗${e.loss}%`, e.st > 0 && `ブレイク中の被ダメージ+${e.st}%`].filter(Boolean); };
   const gearOf = b => {
     const m = E.MM.get(b.mot.id), s = E.suitOf(b), r = E.RM.get(String(b.rev.id));
     return [['モーティヴ', m ? `★${m.r} ${m.n}` : 'なし', m ? `Lv.${parseInt(b.mot.lv, 10)}・共感${b.mot.ref}` : ''], s ? ['装備セット', E.SM.get(s).n, ['4部位', A.study(b)].filter(Boolean).join('・')] : ['装備', b.gear.some(g => g.suit) ? '部位ごとに別のセット' : 'なし', b.gear.some(g => g.suit) ? A.study(b) : '', b.gear.map((g, i) => `${A.slots[i]}：${g.suit ? E.SM.get(g.suit).n : 'なし'}`)],
@@ -24,12 +24,12 @@
   const base = (b, c) => ({ id: c.id, el: c.el, name: E.shortName(c), tag: `${E.EL[c.el]}・★${c.r}・${c.role}`, gear: gearOf(b), add: adds(b) });
   /* 編成の全員の装備をまとめて選んだとき。4人分の装備を並べる */
   function four(s, y) {
-    const o = F.opt, { gear, none } = F.shown.plan, nm = i => E.shortName(E.CM.get(i)), sup = i => /支援|回復/.test(E.CM.get(i).role), hit = i => (y.hits.find(h => h.id === i) || { v: 0 }).v, l = Object.keys(gear).sort((a, b) => hit(b) - hit(a) || a - b), at = l.filter(i => !sup(i)), of = i => i === s.id ? y.b : { ...s.team.find(p => p && p.b.char === i).b, ...gear[i] };
+    const o = F.opt, { gear, none } = F.shown.plan, nm = i => E.shortName(E.CM.get(i)), hit = i => (y.hits.find(h => h.id === i) || { v: 0 }).v, l = Object.keys(gear).sort((a, b) => hit(b) - hit(a) || a - b), at = l.filter(i => s.dealer.includes(i)), own = at.some(i => !SPBEST.isAtk(i)) || l.some(i => SPBEST.isAtk(i) && !at.includes(i)), of = i => i === s.id ? y.b : { ...s.team.find(p => p && p.b.char === i).b, ...gear[i] };
     return { id: 'team', name: nm(s.id), tag: l.map(nm).join('・'), kind: 'gear', title: `${l.length}人の最適装備`, big: fmt(y.v), sub: `${at.map(nm).join('と')}の${at.length > 1 ? '合計' : ''}ダメージ（期待値）`, mark: s.held.length ? `1位の${(y.v / F.shown.top * 100).toFixed(1)}%（${[...new Set(s.held.map(x => nm(x[0])))].map(n => `${n}の${s.held.filter(x => nm(x[0]) === n).map(x => SLOT[x[1]]).join('・')}`).join('、')}を固定）` : '調べた組み合わせの中で1位', add: [],
       gear: l.map(i => { const b = of(i), g = gearOf(b); return [nm(i), g[1][1], '', [...g[1][3] || [], `モーティヴ：${g[0][1]}${b.mot.id ? `（共感${b.mot.ref}）` : ''}`, `啓示：${g[2][1]}`, ...b.cats.filter(Boolean).length ? [`触媒：${g[3][1]}`] : [], `追記：${adds(b).join('・')}`]]; }),
       cond: [['技', ['それぞれの「ローテーション例」の1周分', s.odd.length && `${s.odd.map(nm).join('と')}は別の回数`].filter(Boolean)], ['育成', l.map(i => `${nm(i)} Lv.${parseInt(of(i).lv, 10)}${of(i).con ? `・心象深度${ROM[of(i).con]}` : ''}`)], ['敵', enemy(y.b, ...at.map(i => E.CM.get(i).el))],
-        ['設定', [o.mot === 'keep' && 'モーティヴは指定', o.cat === 'keep' && '触媒は指定', +o.ult && `必殺チャージ効率${Math.round(o.ult * 100)}%以上${none.length ? `（${none.map(nm).join('と')}は届かず）` : ''}`, o.foe === '1' && 'パリィと回避は必ず成功', Object.keys(o.fx).length && '効果の数え方を変更', l.some(i => man(of(i))) && '手動補正あり'].filter(Boolean)]],
-      note: '火力役と制圧役のダメージの合計が、いちばん大きくなる装備です。追記は最大の段階です。技の順番と効果の続く時間は見ていない、計算上の値です。', url: SITE };
+        ['設定', [own && `ダメージを出すキャラは${at.map(nm).join('と')}`, o.mot === 'keep' && 'モーティヴは指定', o.cat === 'keep' && '触媒は指定', +o.ult && `必殺チャージ効率${Math.round(o.ult * 100)}%以上${none.length ? `（${none.map(nm).join('と')}は届かず）` : ''}`, o.foe === '1' && 'パリィと回避は必ず成功', Object.keys(o.fx).length && '効果の数え方を変更', l.some(i => man(of(i))) && '手動補正あり'].filter(Boolean)]],
+      note: `${own ? `${at.map(nm).join('と')}` : '火力役と制圧役'}のダメージ${own && at.length < 2 ? '' : 'の合計'}が、いちばん大きくなる装備です。追記は最大の段階です。技の順番と効果の続く時間は見ていない、計算上の値です。`, url: SITE };
   }
   function gear() {
     const s = F.now(), y = !F.busy && F.shown && F.shown.id === s.id && F.shown.cur.best; if (!y) return null; if (s.full) return four(s, y);

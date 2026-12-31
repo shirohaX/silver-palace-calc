@@ -1,7 +1,7 @@
 /* 「最適装備」のページ（#gear。最初に開くページ）。計算は best.js、設定の読み書きは app.js の SPA（setup・equip・take・combine・edit・openPick）。
    キャラを選ぶと、すぐに計算する。味方・コンボ・レベル・敵は計算機と共通で、コンボが空なら「ローテーション例」の1つ目を使う（計算機のコンボは、本人が触るまで書き換えない）。
    支援・回復役は、味方に攻撃役（火力・制圧）がいれば、その人たちのダメージの合計で選ぶ（now() の team。best.js の crew）。支援・回復役が2人以上なら、「まとめて選ぶ」で、ほかの人の装備も一緒に選ぶ（best.js の pair。結果は味方の枠に入れる）。
-   「全員分を選ぶ」（o.who が all）なら、先に編成の全員の装備を best.js の pair で決め（plan）、味方の装備をその答えに置き換えて、選んだキャラの答えと候補を出す。計算機と味方の枠の設定は、「計算機に入れる」を押すまで変えない。
+   「全員分を選ぶ」（o.who が all）なら、先に編成の全員の装備を best.js の pair で決め（plan）、味方の装備をその答えに置き換えて、選んだキャラの答えと候補を出す。基準は、「ダメージを出すキャラ」（o.hit。最初は火力役と制圧役）のダメージの合計。計算機と味方の枠の設定は、「計算機に入れる」を押すまで変えない。
    持っている物を選ぶと固定（pin）し、残りを選び直す。選択肢と固定は sp-gear-v1 に保存する（計算機の sp-calc-v1 とは別）。結果は保存しない */
 (function () {
   'use strict';
@@ -13,26 +13,30 @@
     foe: ['パリィと回避', [['0', '入れた分だけ'], ['1', '必ず成功する']]],
   }, SLOT = { mot: 'モーティヴ', suit: '装備セット', rev: '啓示' }, ROM = ['なし', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ'];
   const VALID = { mot: (v, c) => E.MM.has(v) && E.MM.get(v).cl === c.cl, suit: v => v === '' || E.SM.has(v), rev: v => E.RM.has(String(v)) };
-  let o = { who: 'one', aim: 'team', mot: 'mix', cat: 'find', ult: '0', foe: '0', fx: {}, pin: {} }; /* fx＝利用者が決めた、効果を数えるか（1 いつも、0 数えない）、pin＝キャラごとの固定 { mot suit rev }、aim＝支援・回復役で大きくするもの（team 味方の攻撃役、self 本人）、who＝装備を選ぶ人（one 選んだキャラ、all 編成の全員） */
+  let o = { who: 'one', aim: 'team', mot: 'mix', cat: 'find', ult: '0', foe: '0', fx: {}, pin: {}, hit: {} }; /* hit＝全員分を選ぶとき、役割と違う扱いにしたキャラ { キャラ: 1 ダメージを出す、0 出さない }、 fx＝利用者が決めた、効果を数えるか（1 いつも、0 数えない）、pin＝キャラごとの固定 { mot suit rev }、aim＝支援・回復役で大きくするもの（team 味方の攻撃役、self 本人）、who＝装備を選ぶ人（one 選んだキャラ、all 編成の全員） */
   try {
     const s = JSON.parse(localStorage.getItem(KEY)) || {}; if (s.aim === 'self') o.aim = 'self'; if (s.who === 'all') o.who = 'all'; for (const k in OPT) if (OPT[k][1].some(x => x[0] === String(s[k]))) o[k] = String(s[k]); for (const k in s.fx || {}) if (s.fx[k] === 0 || s.fx[k] === 1) o.fx[k] = s.fx[k];
     for (const id in s.pin || {}) if (E.CM.has(id) && s.pin[id]) o.pin[id] = { ...s.pin[id] };
+    for (const id in s.hit || {}) if (E.CM.has(id) && (s.hit[id] === 0 || s.hit[id] === 1)) o.hit[id] = s.hit[id];
   } catch (e) { /* 保存なし */ }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* 保存不可 */ } };
-  const args = s => ({ mot: o.mot, cat: o.cat, ult: s.plan && s.plan.none.includes(s.id) ? 0 : +o.ult, foe: o.foe === '1', fx: o.fx, ...s.team && { team: s.team } }), on = () => $('gear').classList.contains('on'), key = x => JSON.stringify(x);
+  const args = s => ({ mot: o.mot, cat: o.cat, ult: s.plan && s.plan.none.includes(s.id) ? 0 : +o.ult, foe: o.foe === '1', fx: o.fx, ...s.team && { team: s.team }, ...s.full && { aim: s.dealer } }), on = () => $('gear').classList.contains('on'), key = x => JSON.stringify(x);
 
   /* ---- いまの条件 ---- */
   let own = '', mine = {}; const moves = {}; /* moves＝全員分を選ぶとき、味方に回したキャラの「自分で決めた回数」（例の1つ目のままなら持たない）、own＝「自分で決める」を開いているキャラ、mine＝例に替える前に入れていた回数（キャラごと） */
   const some = k => Object.entries(k).some(([i, n]) => i !== '@res' && n > 0), size = k => Object.entries(k).reduce((a, [i, n]) => a + (i === '@res' ? 0 : n || 0), 0), flat = k => key(Object.entries(k).filter(x => x[1] || x[0] === '@res').sort());
   const HELP = /支援|回復/, helper = id => HELP.test(E.CM.get(id).role), nm = id => esc(E.shortName(E.CM.get(id))), aims = s => s.b.allies.filter(a => a.char && B.isAtk(a.char)).map(a => nm(a.char)), pals = s => s.b.allies.filter(a => a.char && helper(a.char)).map(a => nm(a.char)); /* aims＝味方の攻撃役、pals＝ほかの支援・回復役 */
-  const canAll = s => s.b.allies.some(a => a.char) && [s.b, ...s.b.allies].some(a => a.char && B.isAtk(a.char)), crewOf = s => [s.id, ...s.b.allies.map(a => a.char).filter(Boolean)], bits = ({ gear, rev, mot, cats }) => ({ gear, rev, mot, cats }), worn = b => ({ suit: E.suitOf(b) || '', mot: b.mot.id, ref: b.mot.ref, rev: b.rev.id, cats: b.cats });
+  /* 全員分を選ぶときの「ダメージを出すキャラ」。番号の順（だれを選んでいても同じ）。選んだ人が編成にいなければ、役割で決める。空なら、火力役も制圧役もいない */
+  const crewOf = s => [s.id, ...s.b.allies.map(a => a.char).filter(Boolean)], byRole = l => l.filter(i => B.isAtk(i)).sort(), dealers = l => { const h = l.filter(i => i in o.hit ? o.hit[i] : B.isAtk(i)).sort(); return h.length ? h : byRole(l); }, custom = s => !!s.full && key(s.dealer) !== key(byRole(crewOf(s)));
+  const deal = (l, h) => { l.forEach(i => { if (h.includes(i) === B.isAtk(i)) delete o.hit[i]; else o.hit[i] = +h.includes(i); }); save(); draw(); }, duty = id => /火力|制圧|支援|回復/.exec(E.CM.get(id).role)[0], both = l => `${l.map(nm).join('と')}のダメージ${l.length > 1 ? 'の合計' : ''}`; /* deal＝編成 l のうち h をダメージを出すキャラにする */
+  const bits = ({ gear, rev, mot, cats }) => ({ gear, rev, mot, cats }), worn = b => ({ suit: E.suitOf(b) || '', mot: b.mot.id, ref: b.mot.ref, rev: b.rev.id, cats: b.cats });
   const turn1 = id => ((SPX.rot[id] || { l: [] }).l[0] || { k: {} }).k;
   /* 全員分の答え（plan）。同じ編成なら、だれを選んでいても同じ鍵になるように、キャラの番号の順に並べる。{ gear: { キャラ: 設定 }, v, none } */
-  const plans = new Map(), planKey = (s, free) => key([[{ b: s.b, k: s.combo }, ...s.team].filter(Boolean).map(({ b, k }) => [b.char, b.lv, b.con, b.nodes, b.passive, b.sk, b.man, b.mot.lv, b.gear.map(g => [g.lv, g.ra, g.ref]), b.rev.ra, b.rev.st, flat(k), Object.entries(b.fx).filter(x => /^self_/.test(x[0])).sort(), free ? {} : pins(b.char), o.mot === 'keep' && [b.mot.id, b.mot.ref], o.cat === 'keep' && b.cats.filter(Boolean)]).sort((p, q) => p[0] - q[0]), Object.entries(s.b.fx).map(([k, n]) => { const m = /^al(\d)_(.*)/.exec(k); return m && !B.WORN.test(m[2]) && [s.b.allies[m[1]].char, m[2], n]; }).filter(Boolean).sort(), s.b.enemy, args({})]);
+  const plans = new Map(), planKey = (s, free) => key([[{ b: s.b, k: s.combo }, ...s.team].filter(Boolean).map(({ b, k }) => [b.char, b.lv, b.con, b.nodes, b.passive, b.sk, b.man, b.mot.lv, b.gear.map(g => [g.lv, g.ra, g.ref]), b.rev.ra, b.rev.st, flat(k), Object.entries(b.fx).filter(x => /^self_/.test(x[0])).sort(), free ? {} : pins(b.char), o.mot === 'keep' && [b.mot.id, b.mot.ref], o.cat === 'keep' && b.cats.filter(Boolean)]).sort((p, q) => p[0] - q[0]), s.dealer, Object.entries(s.b.fx).map(([k, n]) => { const m = /^al(\d)_(.*)/.exec(k); return m && !B.WORN.test(m[2]) && [s.b.allies[m[1]].char, m[2], n]; }).filter(Boolean).sort(), s.b.enemy, args({})]);
   function now() { /* team＝支援・回復役を、味方のダメージで選ぶときの、味方3人の設定と技（ローテーション例の1つ目）、combo＝計算に使うコンボ、ex＝使っている例の番号（−1は自分で決めた回数） */
     const s = A.setup(), id = s.b.char, l = (SPX.rot[id] || { l: [] }).l, bare = !some(s.combo) && own !== id && l.length > 0;
-    const full = o.who === 'all' && canAll(s), team = (full || o.aim === 'team' && helper(id) && s.b.allies.some(a => a.char && B.isAtk(a.char))) && A.squad().map(b => b && { b, k: full && moves[b.char] || turn1(b.char) }), combo = bare ? l[0].k : s.combo;
-    const r = { ...s, id, l, team, raw: s.combo, combo, full, real: { b: s.b, team } }; /* real＝計算機と味方の枠に入っている、そのままの設定 */
+    const ids = [id, ...s.b.allies.map(a => a.char).filter(Boolean)], dealer = dealers(ids), full = o.who === 'all' && ids.length > 1 && dealer.length > 0, team = (full || o.aim === 'team' && helper(id) && s.b.allies.some(a => a.char && B.isAtk(a.char))) && A.squad().map(b => b && { b, k: full && moves[b.char] || turn1(b.char) }), combo = bare ? l[0].k : s.combo;
+    const r = { ...s, id, l, team, raw: s.combo, combo, full, dealer, real: { b: s.b, team } }; /* real＝計算機と味方の枠に入っている、そのままの設定 */
     if (full) { r.pk = planKey(r); r.plan = plans.get(r.pk); r.fk = planKey(r, 1); r.free = plans.get(r.fk); if (r.plan) { const g = r.plan.gear; r.b = { ...s.b, allies: s.b.allies.map(a => g[a.char] ? { ...a, ...worn(g[a.char]) } : a) }; r.team = team.map(p => p && g[p.b.char] ? { ...p, b: { ...p.b, ...bits(g[p.b.char]) } } : p); } }
     if (full) { r.held = crewOf(r).flatMap(i => Object.keys(pins(i)).map(k => [i, k])); r.odd = crewOf(r).filter(i => flat(i === id ? combo : moves[i] || turn1(i)) !== flat(turn1(i))); } /* held＝固定した物 [キャラ, 枠]、odd＝技の回数が例の1つ目と違うキャラ */
     return { ...r, ex: own === id ? -1 : bare ? 0 : l.findIndex(x => flat(x.k) === flat(s.combo)) };
@@ -95,7 +99,7 @@
   function inputs(s) {
     const c = E.CM.get(s.id), name = esc(E.shortName(c)), n = size(s.combo), seg = s.l.map((x, i) => [i, s.l.length > 1 ? `例${i + 1}` : 'ローテーション例']);
     let ty = ''; const moves = () => `<div class="mvs">${c.mv.map(m => { const k = s.combo[m.id] || 0, h = m.t === ty ? '' : `<h4>${E.TY[ty = m.t]}</h4>`; return `${h}<div class="${k ? '' : 'n0'}"><span>${esc(m.n)}</span><p><button data-gd="${m.id}" aria-label="${esc(m.n)}を1回減らす"${k ? '' : ' disabled'}>−</button><b>${k}</b><button data-ga="${m.id}" aria-label="${esc(m.n)}を1回増やす">＋</button></p></div>`; }).join('')}<button class="btn" data-gb="zero"${n ? '' : ' disabled'}>全部0にする</button></div>`;
-    const more = Object.keys(OPT).filter(k => k !== 'mot'), diff = more.filter(k => o[k] !== OPT[k][1][0][0]).map(k => `${OPT[k][0]}：${OPT[k][1].find(x => x[0] === o[k])[1]}`), nfx = Object.keys(o.fx).length;
+    const more = Object.keys(OPT).filter(k => k !== 'mot'), foe = A.enemyText(), diff = [custom(s) && `ダメージを出すキャラ：${s.dealer.map(nm).join('と')}`, ...more.filter(k => o[k] !== OPT[k][1][0][0]).map(k => `${OPT[k][0]}：${OPT[k][1].find(x => x[0] === o[k])[1]}`), foe && `敵：${foe}`].filter(Boolean), nfx = Object.keys(o.fx).length;
     put($('g-in'), `<h2>最適装備を探す</h2><p class="ld">キャラを選ぶと、ダメージがいちばん大きくなる装備一式を計算します。</p>
       <div class="stp"><h3><i>1</i>キャラ<span><b>${name}</b><br>${E.EL[c.el]}・★${c.r}・${c.role}</span></h3><div class="fcs" role="group" aria-label="装備を探すキャラ">${SP.chars.map(x => `<button data-gc="${x.id}" aria-pressed="${x.id === s.id}" aria-label="${esc(x.n)}" title="${esc(x.n)}" style="--c:${A.COL[x.el]}"${A.locked(x.id) ? ' disabled' : ''}>${A.face(x.id)}</button>`).join('')}<button class="all" data-gp="main" aria-haspopup="dialog" aria-label="名前つきの一覧から選ぶ">一覧</button></div></div>
       <div class="stp"><h3><i>2</i>味方${A.mateAll() || '<span>空でも計算できます</span>'}</h3><div class="mates">${s.b.allies.map((a, i) => { const x = a.char && E.CM.get(a.char); return `<button data-gp="${i}" aria-haspopup="dialog"${x ? ` style="--c:${A.COL[x.el]}"` : ' class="none"'}>${x ? A.face(x.id) : '<i>＋</i>'}<span><small>味方 ${i + 1}</small><b>${x ? esc(E.shortName(x)) : '選ぶ'}</b></span></button>`; }).join('')}</div>${whom(s)}${s.full ? '' : mates(s)}</div>
@@ -104,13 +108,24 @@
       <div class="stp"><h3><i>${helper(s.id) && !s.full ? 5 : 4}</i>使う技<span>${n ? `${s.ex < 0 ? '' : '1周分・'}${n}回` : 'まだ入っていません'}</span></h3>
         <div class="seg" role="group" aria-label="使う技の決め方">${seg.map(([i, t]) => `<button data-gr="${i}" aria-pressed="${s.ex === i}">${t}</button>`).join('')}<button data-gb="own" aria-pressed="${s.ex < 0}">自分で決める</button></div>
         ${s.ex >= 0 ? `<p class="ord">${s.l[s.ex].t ? `<b>${s.l[s.ex].t}</b>` : ''}${s.l[s.ex].o}</p>` : `${moves()}${s.combo['@res'] !== undefined ? `<p class="note">共振は、計算機で決めた${s.combo['@res']}回で計算します。</p>` : ''}`}</div>
-      <div class="dts">${det('opt', `<span>くわしい条件</span><small>${diff.join('・') || '変更なし'}</small>`, () => `<div class="g">${more.map(k => `<label class="f">${OPT[k][0]}${s.full && k === 'ult' ? '（全員）' : ''}${drop(OPT[k][1], o[k], `data-go="${k}"`)}</label>`).join('')}</div><p class="note">レベル、スキルレベル、敵は、<a href="#calc">計算機</a>に入っている設定を使います。</p>`)}
+      <div class="dts">${det('opt', `<span>くわしい条件</span><small>${diff.join('、') || '敵・ブレイク・触媒など'}</small>`, () => `${s.full ? whose(s) : ''}<div class="g">${more.map(k => `<label class="f">${OPT[k][0]}${s.full && k === 'ult' ? '（全員）' : ''}${drop(OPT[k][1], o[k], `data-go="${k}"`)}</label>`).join('')}</div>${foes(s)}<p class="note">レベルとスキルレベルは、<a href="#calc">計算機</a>に入っている設定を使います。</p>`)}
       ${n ? det('rule', `<span>効果の数え方を直す</span>${nfx ? `<small>${nfx}件変更中</small>` : ''}`, () => rules(s)) : ''}</div>`);
+  }
+  /* 全員分を選ぶときに、だれのダメージを大きくするか。支援役と回復役も選べる（2026-12-31の利用者の要望） */
+  function whose(s) {
+    const l = crewOf(s), h = s.dealer, slow = h.filter(i => helper(i) && !s.odd.includes(i)), role = byRole(l);
+    return `<div class="set"><h3>ダメージを出すキャラ</h3><div class="cons">${l.map(i => `<label style="--c:${A.COL[E.CM.get(i).el]}"><span>${nm(i)}<small>${duty(i)}</small></span><input class="sw" type="checkbox" data-gh="${i}"${h.includes(i) ? ` checked${h.length < 2 ? ' disabled' : ''}` : ''}></label>`).join('')}</div><p class="note">オンにしたキャラのダメージの合計が、いちばん大きくなる装備を、全員に選びます（1人以上）。この選び方は、編成を替えても残ります。</p>${slow.length ? `<p class="note"><b>${slow.map(nm).join('と')}の技は、「ローテーション例」の1周分だけです。</b>主力として長く戦わせるなら、上でそのキャラを押して、「使う技」の「自分で決める」で回数を増やしてください。</p>` : ''}${custom(s) && role.length ? '<div><button class="btn" data-gb="role">火力役と制圧役に戻す</button></div>' : ''}</div>`;
+  }
+  /* 敵の設定。計算機と同じ物（st.enemy）を書き換える。耐性は、ダメージを数えるキャラの属性の分だけ出す */
+  function foes(s) {
+    const at = `data-ge`, mk = { sel: (t, p, l, v) => `<label class="f">${t}${drop(l.map(([k, n]) => [esc(k), esc(n)]), v ?? '', `${at}="${p}"`)}</label>`, inp: (t, p, v, step = 'any') => `<label class="f">${t}<input type="number" inputmode="decimal" step="${step}" ${at}="${p}" data-n="1" value="${esc(v ?? '')}"></label>`, chk: (t, p, v) => `<label class="chk"><input class="sw" type="checkbox" ${at}="${p}"${v ? ' checked' : ''}><span>${t}</span></label>` };
+    const who = s.full ? s.dealer : s.team ? s.b.allies.map(a => a.char).filter(i => i && B.isAtk(i)) : [s.id];
+    return `<div class="set"><h3>敵</h3>${A.enemyForm(mk, [...new Set(who.map(i => E.CM.get(i).el))])}<p class="note"><b>計算機の「敵」と同じ設定です。</b>ここで変えると、計算機の値も変わります。</p><p class="note">「ブレイク中」をオンにすると、使う技を全部、ブレイク中の敵に当てたとみなします。オフのときも、致命攻撃だけはブレイク中の値です。</p><p class="note">攻撃力+30%は、仮想実験の長期課題で、最初の60秒だけ効きます。60秒を過ぎたあとの装備を見るときは、オフにしてください。</p></div>`;
   }
   /* 装備を選ぶ人：選んだキャラだけか、編成の全員か */
   function whom(s) {
-    const l = s.b.allies.map((a, i) => ({ a, i })).filter(x => x.a.char), n = l.length + 1; if (n < 2) return ''; const can = canAll(s);
-    return `<div class="seg all4" role="group" aria-label="装備を選ぶキャラ"><button data-gw="one" aria-pressed="${!s.full}">${nm(s.id)}だけ選ぶ</button><button data-gw="all" aria-pressed="${s.full}"${can ? '' : ' disabled'}>${n}人全員を選ぶ</button></div>${can ? '' : '<p class="ord">火力役か制圧役が編成にいると、全員の装備を選べます。</p>'}${s.full ? `<p class="ord"><b>${n}人の装備を、まとめて選びます。</b>編成の火力役と制圧役のダメージの合計が、いちばん大きくなる組み合わせです。味方の技は、それぞれの「ローテーション例」の1周分です。${s.odd.some(i => i !== s.id) ? `${s.odd.filter(i => i !== s.id).map(nm).join('と')}は、自分で選んだ回数のままです。` : ''}</p>` : ''}`;
+    const l = s.b.allies.map((a, i) => ({ a, i })).filter(x => x.a.char), n = l.length + 1; if (n < 2) return '';
+    return `<div class="seg all4" role="group" aria-label="装備を選ぶキャラ"><button data-gw="one" aria-pressed="${!s.full}">${nm(s.id)}だけ選ぶ</button><button data-gw="all" aria-pressed="${s.full}">${n}人全員を選ぶ</button></div>${s.dealer.length ? '' : `<p class="ord">火力役と制圧役がいないので、「${n}人全員を選ぶ」を押すと、${nm(s.id)}のダメージが大きくなるように選びます。</p>`}${s.full ? `<p class="ord"><b>${n}人の装備を、まとめて選びます。</b>${both(s.dealer)}が、いちばん大きくなる組み合わせです。だれのダメージにするかは、「くわしい条件」で変えられます。味方の技は、それぞれの「ローテーション例」の1周分です。${s.odd.some(i => i !== s.id) ? `${s.odd.filter(i => i !== s.id).map(nm).join('と')}は、自分で選んだ回数のままです。` : ''}</p>` : ''}`;
   }
   /* 凸の数：編成の全員の心象深度と、モーティヴの共感。どちらの選び方でも同じ場所に出す */
   function cons(s) {
@@ -153,8 +168,8 @@
   const ranked = (s, y) => s.full ? [...y.hits].sort((a, b) => b.v - a.v) : y.hits, aim = (s, y) => ranked(s, y).map(h => nm(h.id)).join('と');
   /* 合計の下の、攻撃役が2人以上のときの1人ずつのダメージ。計算が終わるまでは名前だけを出して、高さをそろえる */
   function each(s, y) {
-    const l = y ? y.hits ? ranked(s, y) : [] : s.team ? crewOf(s).filter(i => (s.full || i !== s.id) && B.isAtk(i)).map(id => ({ id })) : [];
-    return l.length > 1 ? `<ul class="prt">${l.map(h => `<li><small>${/制圧/.test(E.CM.get(h.id).role) ? '制圧' : '火力'}</small><span>${nm(h.id)}</span><b>${h.v === undefined ? '―' : fmt(h.v)}</b></li>`).join('')}</ul>` : '';
+    const l = y ? y.hits ? ranked(s, y) : [] : s.team ? (s.full ? s.dealer : crewOf(s).filter(i => i !== s.id && B.isAtk(i))).map(id => ({ id })) : [];
+    return l.length > 1 ? `<ul class="prt">${l.map(h => `<li><small>${duty(h.id)}</small><span>${nm(h.id)}</span><b>${h.v === undefined ? '―' : fmt(h.v)}</b></li>`).join('')}</ul>` : '';
   }
   /* 答えが、計算機に入っている装備より低くなる理由。計算機の共感が、探すときの共感（best.js の mots と同じ決め方）より高いか、答えの方だけに条件が付いているとき */
   function low(s) {
@@ -176,10 +191,10 @@
     bar(s, y, wait);
     if (!shown) return put($('g-ans'), no || wait ? '' : bad ? '<p class="msg">計算の途中で止まりました。キャラを選び直しても止まるときは、「出典と注意」のお問い合わせから知らせてください。</p>' : '');
     if (!y) return put($('g-ans'), `<p class="msg">${+o.ult ? `必殺チャージ効率${Math.round(o.ult * 100)}%以上になる組み合わせがありません。「くわしい条件」で下限を下げてください。` : 'この技の組み合わせには、ダメージの出る技がありません。'}${free ? '' : '固定を外すと見つかることがあります。'}</p>${free ? '' : '<div class="row"><button class="btn" data-gb="free">固定を全部外す</button></div>'}`);
-    const same = s.full ? fits(s, y) : wearOf(s.b) === wearOf(y.b), back = undo && undo.id === s.id && (undo.all ? s.full && undo.to === key(crewOf(s).sort()) && same : !s.full && wearOf(s.b) === undo.to), cats = y.b.cats, off = notes(y).filter(x => !noted(y, x));
+    const same = s.full ? fits(s, y) : wearOf(s.b) === wearOf(y.b), back = undo && undo.id === s.id && (undo.all ? s.full && undo.to === key(crewOf(s).sort()) && same : !s.full && wearOf(s.b) === undo.to), cats = y.b.cats, aided = y.hits && !y.hits.some(h => h.id === s.id), /* aided＝本人のダメージを数えていない */ off = notes(y).filter(x => !noted(y, x));
     put($('g-ans'), `${s.full ? four(s, y) : helper(s.id) ? lead(s) : ''}<div>${card('mot', y)}${card('suit', y)}${card('rev', y)}
-      <div class="sl" id="g-ench"><h3>啓示の追記</h3><ul class="add">${y.b.rev.add.filter(a => a[0]).map(([k, n]) => `<li>${A.it(`ench:${k}`, A.enchLabel(k, n))}</li>`).join('')}</ul><p class="why">どれも最大の段階の値です${y.hits && helper(s.id) ? `。味方のダメージが同じになる物の中から、${name}の必殺チャージ効率とダメージで選んでいます` : ''}</p></div>
-      <div class="sl" id="g-cat"><h3>触媒</h3>${cats.map(k => `<p class="nm">${A.it(`cat:${k}`, E.KM.get(k)[1])}</p>${why(y, `cat_${k}_`)}`).join('') || `<p class="nm">なし</p><p class="why">${o.cat === 'find' ? `${y.hits && helper(s.id) ? '味方の' : ''}ダメージが伸びる物がないか、味方の触媒でパワーを使い切っています` : '計算機で、触媒を選んでいません'}</p>`}</div></div>
+      <div class="sl" id="g-ench"><h3>啓示の追記</h3><ul class="add">${y.b.rev.add.filter(a => a[0]).map(([k, n]) => `<li>${A.it(`ench:${k}`, A.enchLabel(k, n))}</li>`).join('')}</ul><p class="why">どれも最大の段階の値です${aided ? `。味方のダメージが同じになる物の中から、${name}の必殺チャージ効率とダメージで選んでいます` : ''}</p></div>
+      <div class="sl" id="g-cat"><h3>触媒</h3>${cats.map(k => `<p class="nm">${A.it(`cat:${k}`, E.KM.get(k)[1])}</p>${why(y, `cat_${k}_`)}`).join('') || `<p class="nm">なし</p><p class="why">${o.cat === 'find' ? `${aided ? '味方の' : ''}ダメージが伸びる物がないか、味方の触媒でパワーを使い切っています` : '計算機で、触媒を選んでいません'}</p>`}</div></div>
       <div class="row">${same ? '<a class="btn on" href="#calc">計算機で見る</a>' : '<button class="btn on" data-gb="wear">' + (s.full ? `${crewOf(s).length}人の装備を計算機に入れる` : 'この装備を計算機に入れる') + '</button>'}${back ? '<button class="btn" data-gb="undo">入れる前の装備に戻す</button>' : ''}<button class="btn" data-gb="card">画像で保存・共有</button></div>${same ? `<p class="note">計算機に、${s.full ? `${crewOf(s).length}人の` : 'この'}装備と使う技が入っています。下の「数えなかった効果」は、計算機でもオフにしています。${s.full ? '味方の装備の効果も、発動できる分だけにしています。' : ''}</p>` : ''}
       <div class="dts">${y.hits ? det('ult', `<span>必殺チャージ効率の目安</span><small>${name} ${rate0(y.eff)}</small>`, () => ults(s, y)) : ''}${det('cmp', '<span>計算機に入っている装備と比べる</span>', () => { const a = rated(s, b => b), t = rated(s, b => b.rev.id ? peak(b) : b); return `<ul class="cl2"><li><span>計算機に入っている${s.full ? `${crewOf(s).length}人の` : ''}装備</span><b>${fmt(a)}</b></li>${t > a * 1.0005 ? `<li><span>その追記だけを最大にした場合</span><b>${fmt(t)}</b></li>` : ''}<li><span>上の装備</span><b>${fmt(y.v)}（${a ? plus(y.v / Math.max(a, t) - 1) : '―'}）</b></li></ul><p class="note">何も変えていなければ、計算機にはおすすめ装備が入っています。発動できない効果を外して比べるので、計算機の表示とは値が違うことがあります。％は、${t > a * 1.0005 ? '追記を最大にそろえた場合との差' : '計算機の装備との差'}です。モーティヴの共感が、計算機と「凸の数」で違うときは、その分の差も入ります。</p>`; })}
       ${det('off', `<span>数えなかった効果</span><small>${off.length}件</small>`, () => `<ul class="fxs off">${off.map(x => line(x.f, 0, miss(y, x) || (x.by === 0 ? '数えない設定' : x.w ? `足りない物：${esc(x.w)}` : ''))).join('') || '<li>なし</li>'}</ul>`)}
@@ -205,7 +220,7 @@
   const seated = (s, id, al) => Object.fromEntries(s.b.allies.flatMap((a, i) => Object.entries(al[a.char === id ? s.id : a.char] || {}).map(([k, n]) => [`al${i}_${k}`, n])));
   /* 計算機と味方の枠に、全員の答えが入っているか */
   const fits = (s, y) => [s.real.b, ...s.real.team.filter(Boolean).map(p => p.b)].every(b => { const g = b.char === s.id ? y.b : shown.plan.gear[b.char], f = x => key([x.gear, x.rev, x.mot, x.cats.filter(Boolean)]); return g && f(b) === f(g); });
-  const how = (s, c) => `<ul class="how2"><li>このサイトの計算結果です。計算機に最初から入っているおすすめ装備とは別のものです。</li>${s.full ? `<li><b>${crewOf(s).length}人の装備を、1人ずつ順番に選び直し、だれも替わらなくなるまで続けます。</b>人の間で触媒、セット、啓示を入れ替えることも試します。全部の組み合わせは多すぎて調べきれないので、1〜2%高い組み合わせが残っていることがあります。</li><li><b>火力役も制圧役も、1周ずつ技を出したときの合計です。</b>時間の長さの違いは入りません。共振の回数は、それぞれが1人で溜めた場合の値です。</li>` : ''}<li><b>大きくするのは、${s.full ? '編成' : '味方'}の火力役と制圧役のダメージの合計です。</b>4人の合計にすると、支援役にも自分のダメージを上げる装備が付き、火力役のダメージが下がるためです。合計が同じになる物は、必殺チャージ効率、${s.full ? '支援・回復役の本人' : nm(s.id)}のダメージの順で選びます。</li><li>装備の効果は、付けた人の技で発動でき、付けた人のステータスが条件に届くものだけを数えます。同じ効果は、2人が付けても1つ分です。2人分が重なるかは、実機で確かめていません。</li><li><b>回復量、シールド量、被ダメージは見ません。</b>生き残るための装備は、別に考えてください。</li><li><b>必殺チャージ効率を上げる効果は、低く出ます。</b>必殺技を早く撃てる分が入らないためです。「必殺チャージ効率の目安」と見比べてください。</li><li><b>見るのは技の回数だけで、順番と時間は見ません。</b>数えた効果は、${s.full ? '編成' : '味方'}の技の全部に掛かるとみなします。効果が切れてから出す技があるときは、実際より大きくなります。触媒には、20秒で切れるものがあります。</li><li>${s.full ? '選んでいないキャラ' : '味方'}の技は、それぞれの「ローテーション例」の1周分です。味方のレベル、スキルレベル、追記は、そのキャラを計算機で開いたときの設定を使います。</li><li>凸は、ダメージやステータスを上げる効果だけを計算に入れます。必殺技などのヒットが増える分と、ゲージが早く溜まる分は入りません。ローテーション例の回数は、凸を変えても同じです。</li><li>装備セット16種（部位ごとに別のセットも含む）、啓示29種、追記、${s.full ? 'そのキャラが使える' : `${esc(c.cl)}の`}モーティヴ、触媒の組み合わせを調べます。</li></ul>`;
+  const how = (s, c) => `<ul class="how2"><li>このサイトの計算結果です。計算機に最初から入っているおすすめ装備とは別のものです。</li>${s.full ? `<li><b>${crewOf(s).length}人の装備を、1人ずつ順番に選び直し、だれも替わらなくなるまで続けます。</b>人の間で触媒、セット、啓示を入れ替えることも試します。全部の組み合わせは多すぎて調べきれないので、1〜2%高い組み合わせが残っていることがあります。</li><li><b>${custom(s) ? '「ダメージを出すキャラ」が' : '火力役も制圧役も'}、1周ずつ技を出したときの合計です。</b>時間の長さの違いは入りません。共振の回数は、それぞれが1人で溜めた場合の値です。</li>` : ''}<li>${custom(s) ? `<b>大きくするのは、「ダメージを出すキャラ」に選んだ${both(s.dealer)}です。</b>ほかの人のダメージは入れません。人数を増やすほど、味方を強くする装備は選ばれにくくなります。` : `<b>大きくするのは、${s.full ? '編成' : '味方'}の火力役と制圧役のダメージの合計です。</b>4人の合計にすると、支援役にも自分のダメージを上げる装備が付き、火力役のダメージが下がるためです。`}合計が同じになる物は、必殺チャージ効率、${s.full ? custom(s) ? '選んでいない人の本人' : '支援・回復役の本人' : nm(s.id)}のダメージの順で選びます。</li><li>装備の効果は、付けた人の技で発動でき、付けた人のステータスが条件に届くものだけを数えます。同じ効果は、2人が付けても1つ分です。2人分が重なるかは、実機で確かめていません。</li><li><b>回復量、シールド量、被ダメージは見ません。</b>生き残るための装備は、別に考えてください。</li><li><b>必殺チャージ効率を上げる効果は、低く出ます。</b>必殺技を早く撃てる分が入らないためです。「必殺チャージ効率の目安」と見比べてください。</li><li><b>見るのは技の回数だけで、順番と時間は見ません。</b>数えた効果は、${s.full ? '編成' : '味方'}の技の全部に掛かるとみなします。効果が切れてから出す技があるときは、実際より大きくなります。触媒には、20秒で切れるものがあります。</li><li>${s.full ? '選んでいないキャラ' : '味方'}の技は、それぞれの「ローテーション例」の1周分です。味方のレベル、スキルレベル、追記は、そのキャラを計算機で開いたときの設定を使います。</li><li>凸は、ダメージやステータスを上げる効果だけを計算に入れます。必殺技などのヒットが増える分と、ゲージが早く溜まる分は入りません。ローテーション例の回数は、凸を変えても同じです。</li><li>装備セット16種（部位ごとに別のセットも含む）、啓示29種、追記、${s.full ? 'そのキャラが使える' : `${esc(c.cl)}の`}モーティヴ、触媒の組み合わせを調べます。</li></ul>`;
   /* 画面下の帯（スマホ）。答えが見えていれば、上へ戻るボタンにする */
   let seen = false;
   const bar = (s, y, wait) => put($('g-bar'), `<div><span>${wait ? `計算しています… ${Math.round(at * 100)}%` : s.full ? `${crewOf(s).length}人の最適装備` : `${esc(E.shortName(E.CM.get(s.id)))}の最適装備`}</span><b>${y ? s.full ? fmt(y.v) : esc(nameOf.suit(y)) : '―'}</b></div><button data-gj="${seen ? 'g-in' : 'g-out'}"${seen || wait ? '' : ' class="on"'}>${seen ? '条件を変える' : '結果を見る'}</button>`);
@@ -226,7 +241,7 @@
     const n = now(), b = y.b; A.rearm(n.b.allies.map(a => a.char === s.id ? { ...a, suit: y.suit, rev: b.rev.id, mot: b.mot.id, ref: b.mot.ref, cats: b.cats } : a)); duo = { was: null, to: key(A.setup().b.allies) }; draw();
   }
   root.addEventListener('change', e => {
-    const t = e.target, d = t.dataset; if (d.ge) return A.edit(d.ge, t.value);
+    const t = e.target, d = t.dataset; if (d.ge) return A.edit(d.ge, t.value, t); if (d.gh) { const s = now(); return deal(crewOf(s), t.checked ? [...s.dealer, d.gh] : s.dealer.filter(i => i !== d.gh)); }
     if (d.go) o[d.go] = t.value; else if (d.gf) { if (t.value === '') delete o.fx[d.gf]; else o.fx[d.gf] = +t.value; } else return; save(); draw();
   });
   root.addEventListener('toggle', e => { const d = e.target.dataset; if (!d || !d.gk || open.has(d.gk) === e.target.open) return; open[e.target.open ? 'add' : 'delete'](d.gk); draw(); }, true);
@@ -246,12 +261,13 @@
     else if (d.gx) pin(s.id, d.gx);
     else if (d.gm) { open[open.has('all-' + d.gm) ? 'delete' : 'add']('all-' + d.gm); draw(); }
     else if (d.gb === 'own') { if (s.ex < 0) return; own = s.id; A.combine(mine[s.id] || s.combo); }
-    else if (d.gw) { if ((d.gw === 'all') !== !!s.full) { o.who = d.gw; duo = null; save(); draw(); } }
+    else if (d.gw) { if ((d.gw === 'all') !== !!s.full) { o.who = d.gw; duo = null; if (d.gw === 'all' && !s.dealer.length) deal(crewOf(s), [s.id]); else { save(); draw(); } } }
     else if (d.gt) { if ((d.gt === 'team') !== !!s.team) { o.aim = d.gt; save(); draw(); } }
     else if (d.gb === 'duo') { together(s); draw(); }
     else if (d.gb === 'unduo') { const l = duo.was; duo = null; A.rearm(l); }
     else if (d.gb === 'zero') { own = s.id; A.combine({}); }
     else if (d.gb === 'card') window.SPCARD.open('gear'); /* card.js */
+    else if (d.gb === 'role') deal(crewOf(s), byRole(crewOf(s)));
     else if (d.gb === 'auto') { o.fx = {}; save(); draw(); }
     else if (d.gb === 'free') { (s.full ? crewOf(s) : [s.id]).forEach(i => delete o.pin[i]); save(); draw(); }
     else if (d.gb === 'wear' && s.full) { const y = shown.cur.best, l = {}; [s.real.b, ...s.real.team.filter(Boolean).map(p => p.b)].forEach(b => { const me = b.char === s.id, g = me ? y.b : shown.plan.gear[b.char]; l[b.char] = { ...bits(g), fx: { ...Object.fromEntries(Object.entries(b.fx || {}).filter(([k]) => /^self_/.test(k))), ...Object.fromEntries(Object.entries(g.fx).filter(([k]) => B.isGear({ id: k }))), ...seated(s, b.char, me ? y.al : g.al) } }; }); if (flat(s.raw) !== flat(s.combo)) A.combine(s.combo); undo = { id: s.id, combo: s.raw, to: key(crewOf(s).sort()), all: A.outfit(l) }; draw(); }

@@ -146,6 +146,10 @@
     const am = E.MM.get(a.mot);
     return `<div class="g">${mk('心象深度', `al.${i}.con`, ROM.map((t, j) => [j, t]), a.con)}${mk('装備セット', `al.${i}.suit`, suitList, a.suit)}${mk('モーティヴ', `al.${i}.mot`, motList(E.CM.get(a.char).cl), a.mot)}${am ? mk('共感', `al.${i}.ref`, range(1, am.p.length), a.ref) : ''}${mk('啓示', `al.${i}.rev`, revList, a.rev)}${[0, 1, 2].map(j => mk(`触媒 ${j + 1}`, `al.${i}.cats.${j}`, catList(mateCats, i), a.cats[j])).join('')}</div>${look({ suits: [a.suit], mot: a.mot, ref: a.ref, rev: a.rev, cats: a.cats })}`;
   };
+  /* 敵の設定欄。計算機と「最適装備」で共通。{ sel, inp, chk } が欄を作る。els＝耐性の欄を出す属性 */
+  const enemyForm = ({ sel, inp, chk }, els) => { const e = st.enemy; return `${sel('プリセット', 'en.key', ENEMY.map(x => [x[0], x[1]]), e.key)}<div class="g">${inp('防御力', 'en.def', e.def)}${inp('共振耐性（%）', 'en.abn', e.abn)}${els.map(k => inp(`${E.EL[k]}耐性（%）`, 'en.res.' + k, e.res[k] ?? 10)).join('')}</div><div class="g">${sel('共振ゲージの大きさ', 'en.gauge', [[2000, 'ボス 2,000'], [1500, '精鋭 1,500'], [1000, '通常の敵 1,000'], [0, '自分で入力']], e.gauge ?? 2000)}${e.gauge === 0 ? inp('ゲージの大きさ', 'en.gv', e.gv || 2000, 1) : ''}</div>${chk('攻撃力+30%（長期課題の最初の60秒）', 'en.env', e.env)}${chk('ブレイク中（制圧ダメージの上乗せなし）', 'en.stun', e.stun)}<div class="g">${sel('防御損耗（致命攻撃に乗算）', 'en.loss', range(0, 10, i => `${100 + i * 5}%`).map(([i, t]) => [100 + i * 5, t]), e.loss)}${sel('ブレイク中の被ダメージ増', 'en.st', [[0, '0%（検証資料v3.1）'], [20, '20%（英語圏サイト）']], e.st)}</div>${e.key === 'car' ? '<p class="note">車両の耐性は、資料で食い違います（凍結−20%・ほか0%と、すべて10%）。実機では確かめていません。</p>' : ''}`; };
+  /* 敵の設定の短い文。初期値のままなら空 */
+  const enemyText = () => { const e = st.enemy, k = x => JSON.stringify([E.enemyOf({ enemy: x }), !!x.env, x.lv]); return k(e) === k(blank().enemy) ? '' : `Lv.${e.lv}・防御${e.def}${e.env ? '・攻撃力+30%' : ''}${e.stun ? '・ブレイク中' : ''}`; };
   /* 押すと性能の小窓（item.js）が開く名前。at＝"種類:ID:共感"。look は、それを並べた行 */
   const it = (at, n) => `<button type="button" class="it" data-it="${esc(at)}" aria-haspopup="dialog">${esc(n)}</button>`;
   const look = o => {
@@ -255,7 +259,7 @@
         return `<div class="slot"><h3>味方 ${i + 1}</h3><button class="mate${ac ? '' : ' none'}" data-pk="${i}" aria-haspopup="dialog">${ac ? face(ac.id) : '<i>＋</i>'}<span><b>${ac ? esc(E.shortName(ac)) : 'キャラクターを選ぶ'}</b>${ac ? `<small>${E.EL[ac.el]}・${ac.role}</small>` : ''}</span>${ac ? '<u>変更</u>' : ''}</button>${ac ? mateForm(a, i, sel) : ''}</div>`;
       }).join('') + catWarn() + '<p class="note">キャラクターを選ぶと、おすすめ装備が入ります。味方からは、チーム全体・敵に効く効果だけを取り込みます。触媒も、その効果を持つものだけを載せています。同じ触媒は、1つの編成に1つだけです。ほかの人が付けているものを選ぶと、その人から外れます。同じ装備セットと啓示の全体効果は重複しません。装着者側の条件（チャージ効率など）は満たしている前提です。</p>') +
       sec('fx', '発動中の効果', `${on} / ${cnt.length} 件`, `<div class="row"><button class="btn" data-allfx="1">すべて発動</button><button class="btn" data-allfx="0">すべて解除</button></div>${lack.length ? `<p class="note"><b>効果が未登録のため、計算に含まれていません：${esc([...new Set(lack)].join('、'))}</b></p>` : ''}<div>${own.map(fxRow).join('') || '<p class="note">条件付きの効果はありません。</p>'}</div>${al.length ? `<h3 style="font-size:17px">味方から</h3><div>${al.map(fxRow).join('')}</div>` : ''}<p class="note">初期状態は全効果が最大の「理想条件」です。実戦に合わせて外してください。</p>`) +
-      sec('e', '敵', `Lv.${st.enemy.lv}・防御${st.enemy.def}${st.enemy.stun ? '・ブレイク中' : ''}`, `${sel('プリセット', 'en.key', ENEMY.map(x => [x[0], x[1]]), st.enemy.key)}<div class="g">${inp('防御力', 'en.def', st.enemy.def)}${inp('共振耐性（%）', 'en.abn', st.enemy.abn)}${inp(`${E.EL[c.el]}耐性（%）`, 'en.res.' + c.el, st.enemy.res[c.el] ?? 10)}</div><div class="g">${sel('共振ゲージの大きさ', 'en.gauge', [[2000, 'ボス 2,000'], [1500, '精鋭 1,500'], [1000, '通常の敵 1,000'], [0, '自分で入力']], st.enemy.gauge ?? 2000)}${st.enemy.gauge === 0 ? inp('ゲージの大きさ', 'en.gv', st.enemy.gv || 2000, 1) : ''}</div>${chk('攻撃力+30%（長期課題の最初の60秒）', 'en.env', st.enemy.env)}${chk('ブレイク中（制圧ダメージの上乗せなし）', 'en.stun', st.enemy.stun)}<div class="g">${sel('防御損耗（致命攻撃に乗算）', 'en.loss', range(0, 10, i => `${100 + i * 5}%`).map(([i, t]) => [100 + i * 5, t]), st.enemy.loss)}${sel('ブレイク中の被ダメージ増', 'en.st', [[0, '0%（検証資料v3.1）'], [20, '20%（英語圏サイト）']], st.enemy.st)}</div>${st.enemy.key === 'car' ? '<p class="note">車両の耐性は、資料で食い違います（凍結−20%・ほか0%と、すべて10%）。実機では確かめていません。</p>' : ''}<p class="note">攻撃力+30%は、仮想実験の長期課題で、戦闘開始から60秒間だけ効きます。ほかの敵や60秒を過ぎたあとは、オフにしてください。ブレインストーミングの効果は期間ごとに変わるため、入れていません。オフにして、ゲーム内の説明にある値を「手動補正」か敵の耐性に入れてください。</p><p class="note">共振ゲージの大きさは、コンボの共振の回数に使います。プリセットを替えても変わらないので、別に選んでください。</p><p class="note">ブレイク中の+20%は情報源で食い違います。詳しくは「出典と注意」へ。</p>`) +
+      sec('e', '敵', `Lv.${st.enemy.lv}・防御${st.enemy.def}${st.enemy.stun ? '・ブレイク中' : ''}`, `${enemyForm({ sel, inp, chk }, [c.el])}<p class="note">攻撃力+30%は、仮想実験の長期課題で、戦闘開始から60秒間だけ効きます。ほかの敵や60秒を過ぎたあとは、オフにしてください。ブレインストーミングの効果は期間ごとに変わるため、入れていません。オフにして、ゲーム内の説明にある値を「手動補正」か敵の耐性に入れてください。</p><p class="note">共振ゲージの大きさは、コンボの共振の回数に使います。プリセットを替えても変わらないので、別に選んでください。</p><p class="note">ブレイク中の+20%は情報源で食い違います。詳しくは「出典と注意」へ。</p>`) +
       sec('x', '手動補正', Object.values(b.man).filter(Boolean).length ? '入力あり' : 'なし', `<div class="g">${['atkPct', 'flatAtk', 'critRate', 'critDmg', 'ampRate', 'ampMult', 'allDmg', 'el_' + c.el, 'deep', 'taken', 'defIgnore', 'pen_' + c.el, 'finalDmgPct', 'stunDmgBonus', 'resonanceEfficiency'].map(k => inp(E.statName(k) + (k === 'flatAtk' ? '（実数）' : '（%）'), 'man.' + k, b.man[k])).join('')}</div>`) +
       `<div class="row" style="margin:14px 0"><button class="btn" data-reset="1">このキャラをおすすめ構成に戻す</button></div>` +
       sec('z', 'まとめてリセット', '全キャラ・保存データ', (tool === 'ask' ? `<p style="margin:0"><b>保存データをすべて消しますか？</b> 全キャラの設定、味方、敵の設定が初期値に戻ります。</p><div class="row"><button class="btn on" data-tool="wipe">すべて消す</button><button class="btn" data-tool="no">やめる</button></div>` :
@@ -533,12 +537,12 @@
     undo = null; tool = ''; for (const id in l) if (l[id]) st.b[id] = { ...st.b[id] || fresh(id), ...copy(l[id]) }; else if (id !== st.cur) delete st.b[id];
     st.allies = copy(allies || st.allies.map(a => { const g = l[a.char]; return g ? { ...a, suit: E.suitOf(g) || '', mot: g.mot.id, ref: g.mot.ref, rev: g.rev.id, cats: g.cats } : a; })); render(1); return was;
   }
-  /* 「最適装備」のページからの操作。take＝キャラを替える、combine＝コンボを入れ替える、rearm＝味方3人の設定を入れ替える、edit＝計算機の入力欄1つ（data-p の名前）を書き換える */
+  /* 「最適装備」のページからの操作。take＝キャラを替える、combine＝コンボを入れ替える、rearm＝味方3人の設定を入れ替える、edit＝計算機の入力欄1つ（data-p の名前）を書き換える。el＝押した欄（数字の欄とオン・オフのときに要る） */
   function take(id) { undo = null; tool = ''; pk = 'main'; choose(id); render(1); }
   function combine(k) { st.combo = copy(k); show(Object.values(st.combo).some(Boolean) ? '@combo' : ''); render(0); }
   /* 味方3人の設定を入れ替える。計算するキャラが付けている触媒は、同じ物を2人に付けられないので外す */
   function rearm(l) { undo = null; tool = ''; st.allies = copy(l).map(a => a.char ? { ...a, cats: a.cats.map(k => me().cats.includes(k) ? '' : k) } : a); render(1); }
-  function edit(p, v) { undo = null; tool = ''; set(p, String(v), { dataset: {} }); render(1); }
+  function edit(p, v, el) { undo = null; tool = ''; set(p, String(v), el || { dataset: {} }); render(1); }
   const PAGES = ['gear', 'calc', 'data', 'help', 'rules', 'sources']; /* 先頭が、最初に開くページ */
   function route() {
     if (SPP.page !== 'gear') return; /* 公開版で切り替えるのは、先頭のページの最適装備と計算機だけ */
@@ -556,6 +560,6 @@
   if (hot && hot.ready) hot.ready(start); else start(hot && hot.data);
   /* 装備の研究段階の短い表示。4部位でそろっていなければ出さない */
   const study = b => { const l = new Set(b.gear.map(g => +g.ref || 0)); return l.size === 1 ? `研究${[...l][0]}` : ''; };
-  window.SPA = { route, day, rec, locked, study, fmt, COL, put, face, art, medal, setup, squad, outfit, equip, take, combine, edit, ally, rearm, openPick, mateAll, mall, mateForm, catWarn, slots: SLOT, catHolder, vText, target, trial, rank, mix, enchLabel, enchIds: ENCHD, it, get last() { return last; }, get sel() { return st.sel; }, inCombo, comboSum, comboSize, byHand, tm };
+  window.SPA = { route, day, rec, locked, study, fmt, COL, put, face, art, medal, setup, squad, outfit, equip, take, combine, edit, ally, rearm, openPick, mateAll, mall, mateForm, enemyForm, enemyText, catWarn, slots: SLOT, catHolder, vText, target, trial, rank, mix, enchLabel, enchIds: ENCHD, it, get last() { return last; }, get sel() { return st.sel; }, inCombo, comboSum, comboSize, byHand, tm };
   route();
 })();
