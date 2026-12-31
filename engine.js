@@ -11,7 +11,7 @@
     stunDmgBonus: '制圧ダメージ', ultChargeEff: '必殺チャージ効率', breakBoost: '撃破モメンタム', healBonus: '与える回復量',
     deep: 'ダメージブースト', taken: '敵の被ダメージ', defIgnore: '防御力無視', finalDmgPct: '最終ダメージ', resonancePen: '共振耐性貫通',
     resonanceEfficiency: '共振効率', chainMultiplier: '奇襲倍率', scaleBonus: '倍率', critEl: '会心時の属性ダメージ',
-    basicLevel: '通常攻撃レベル', skillLevel: 'スキルレベル', ultimateLevel: '必殺技レベル', chainLevel: '奇襲レベル', allSkillLevels: '4種のスキルレベル',
+    basicLevel: '基本攻撃レベル', skillLevel: 'スキルレベル', ultimateLevel: '必殺技レベル', chainLevel: '奇襲レベル', allSkillLevels: '4種のスキルレベル',
   };
   const FLAT = new Set(['flatHp', 'flatAtk', 'flatDef', 'breakBoost']);
   const statName = k => k.startsWith('el_') ? EL[k.slice(3)] + 'ダメージ' : k.startsWith('deep_') ? EL[k.slice(5)] + 'ダメージブースト'

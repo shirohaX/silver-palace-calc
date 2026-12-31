@@ -15,7 +15,9 @@
     [/サブステータス|サブステ|サブオプション|サブオプ|副ステ|厳選/g, '追記'], [/ウルト|必殺(?!技)|奥義/g, '必殺技'], [/クリティカル|クリ(?=率|ダメ)/g, '会心'], [/dmg|(?<=会心|与|被|火力|総|最大|合計)ダメ(?!ージ)|ダメ(?=を|が出|が上|が伸|量)/g, 'ダメージ'], [/ステ(?=が|を|は|の|$)/g, 'ステータス'],
     [/なに/g, '何'], [/だれ/g, '誰'], [/どちら/g, 'どっち'], [/いちばん|1番|いっちゃん/g, '一番'], [/(?<![見身])つけ|着け/g, '付け'], [/つよ/g, '強'], [/よわ/g, '弱'], [/たかく/g, '高く'], [/のび/g, '伸び'], [/のば/g, '伸ば'], [/あげ/g, '上げ'], [/あが/g, '上が'], [/いれ(?=る|た|て|ら|れ)/g, '入れ'], [/か[えわ](?=る|た|ら|て|れ|よう)/g, '変え'], [/オススメ|お勧め|推奨|オヌヌメ/g, 'おすすめ'], [/星(?=[1-5])|レア(?=[1-5])/g, '★'],
     /* 以前このサイトで使っていた訳語、ゲームエイトの表記、よくある別の呼び方を、サイトの用語にそろえる */
-    [/気絶|スタン(?=中|し|さ|状態)/g, 'ブレイク'], [/ダメージ深化|(?:与ダメージ)?深化|ダメージブースト|ブースト/g, 'ダメージブースト'], [/防御無視/g, '防御力無視'], [/思考実験/g, '仮想実験'], [/短剣|投げ矢/g, '投げナイフ'], [/(?:灰燼に|共に)燃え尽き(?:るまで|る)/g, '共に燃え尽きるまで'], [/煩わしさ払い|払いのける/g, '気晴らし'], [/マインドパレス/g, '思考の宮殿'], [/塔を渡る翼/g, '塔間の羽ばたき'], [/働く蜂たち/g, '働き蜂の群れ'], [/昔の面影/g, '在りし日の面影'], [/(?:装備の?)?精錬/g, '装備の研究']];
+    [/気絶|スタン(?=中|し|さ|状態)/g, 'ブレイク'], [/ダメージ深化|(?:与ダメージ)?深化|ダメージブースト|ブースト/g, 'ダメージブースト'], [/防御無視/g, '防御力無視'], [/思考実験/g, '仮想実験'], [/短剣|投げ矢/g, '投げナイフ'], [/(?:灰燼に|共に)燃え尽き(?:るまで|る)/g, '共に燃え尽きるまで'], [/煩わしさ払い|払いのける/g, '気晴らし'], [/マインドパレス/g, '思考の宮殿'], [/塔を渡る翼/g, '塔間の羽ばたき'], [/働く蜂たち/g, '働き蜂の群れ'], [/昔の面影/g, '在りし日の面影'], [/(?:装備の?)?精錬/g, '装備の研究'],
+    /* レベルの名前だけが「基本攻撃レベル」に変わった（2026-12-31）。技の種類は「通常攻撃」のまま。「基本攻撃」だけなら、欄の名前なので変えない */
+    [/基本攻撃(?!の?(?:スキル)?(?:レベル|lv)|$)/g, '通常攻撃'], [/通常攻撃(?=の?(?:スキル)?(?:レベル|lv))/g, '基本攻撃']];
   const plain = q => SAY.reduce((a, [re, b]) => a.replace(re, b), norm(q));
 
   /* ---- 画面の読み取り ---- */
@@ -50,6 +52,8 @@
   }
   const run = set => A.trial(Object.entries(set).map(([p, v]) => change(p, v)));
   const TYPE = { basic: '通常攻撃', charge: 'チャージ攻撃', skill: 'スキル', ult: '必殺技', chain: '奇襲', exec: '致命攻撃' };
+  /* 質問に出てくる技の種類。レベルの話では SAY が「基本攻撃」にそろえるので、どちらの名前でも通常攻撃とみなす */
+  const typeIn = q => Object.keys(TYPE).filter(k => q.includes(TYPE[k]) || k === 'basic' && q.includes('基本攻撃')).sort((a, b) => TYPE[b].length - TYPE[a].length)[0];
   const cur = () => A.sel === '@combo' ? combo().sort((a, b) => b[0].exp * b[1] - a[0].exp * a[1])[0][0].m.id : A.sel; /* コンボ表示中は、合計にいちばん効いている技 */
   const find = (R, id) => id === '@res' ? R.res : R.moves.find(x => x.m.id === id);
   /* コンボに入っている技と回数。「何に変えると伸びるか」「変えるとどうなるか」は、コンボがあればその合計、なければ表示中の技で答える */
@@ -139,16 +143,18 @@
   }
 
   /* ---- 答え：もし〜なら ---- */
-  const NUM = '(\\d+(?:\\.\\d+)?)', G = '[^\\d]{0,6}?';
+  const NUM = '(\\d+(?:\\.\\d+)?)', G = '[^\\d]{0,6}?', SK = `(?:の)?(?:スキル)?(?:レベル|lv\\.?)${G}(?:\\d+(?:から|→))?${NUM}`; /* SK：技のレベル。「必殺技のスキルレベル」「スキルLv.10」「8から10に」も読む */
+  /* 「1上げると」は、いまの値に足し引きする。「10に上げると」は、その値 */
+  const step = (p, m) => { const s = /\+[\d.]+$/.test(m[0]) ? '+' : (m.input.slice(m.index + m[0].length).match(/^(?:つ|段階|レベル|lv)?(?:だけ|分|ぶん)?(上げ|上が|増|足|プラス|下げ|下が|減)/) || [])[1]; return { [p]: s ? String(+inputOf(p).value + (/下|減/.test(s) ? -m[1] : +m[1])) : m[1] }; };
   const IF = [[`防御(?!力?(?:無視|係数|損耗))力?${G}${NUM}`, m => ({ 'en.def': m[1] })], [`共振耐性${G}${NUM}`, m => ({ 'en.abn': m[1] })], [`(?<!共振)耐性(?!貫通)${G}${NUM}`, m => ({ ['en.res.' + A.last.c.el]: m[1] })],
     [`(?:心象深度|凸)${G}([0-6])`, m => ({ con: m[1] })], ['([1-6])凸', m => ({ con: m[1] })], ['完凸', () => ({ con: 6 })], ['無凸', () => ({ con: 0 })],
     [`(?:共感|重ね|重複)${G}${NUM}`, m => ({ 'mot.ref': m[1] })], [`装備の研究${G}${NUM}`, m => ({ 'all.ref': m[1] })], [`(?<!装備の)研究${G}${NUM}`, m => ({ 'rev.st': m[1] })],
-    [`通常攻撃(?:の)?レベル${G}${NUM}`, m => ({ 'sk.basic': m[1] })], [`スキル(?:の)?レベル${G}${NUM}`, m => ({ 'sk.skill': m[1] })], [`必殺技(?:の)?レベル${G}${NUM}`, m => ({ 'sk.ult': m[1] })], [`奇襲(?:の)?レベル${G}${NUM}`, m => ({ 'sk.chain': m[1] })],
+    [`(?:基本|通常)攻撃${SK}`, m => step('sk.basic', m)], [`必殺技${SK}`, m => step('sk.ult', m)], [`奇襲${SK}`, m => step('sk.chain', m)], [`スキル${SK}`, m => step('sk.skill', m)],
     [`(?<!敵の?|装備の?)(?:レベル|lv\\.?)${G}${NUM}`, m => ({ lv: m[1] })], ['ブレイク(?:中|し|さ|状態)', () => ({ 'en.stun': true })]];
   const given = q => { for (const [re, f] of IF) { const m = q.match(new RegExp(re)); if (m) return f(m); } };
   function whatIf(q) {
     if (!/なら|たら|場合|すると|すれば|上げ|上が|下げ|増|減|足す|足し|\+|変え|だと|どうなる/.test(q) || /どこ|方法|やり方|仕方/.test(q)) return '';
-    let set = given(q), what, s = statIn(q);
+    let set = given(q), what, s = statIn(q.replace(/基本攻撃(?=の?(?:スキル)?(?:レベル|lv))/g, '')); /* 「攻撃」を攻撃力と読まない */
     const n = s && q.slice(q.indexOf(norm(s[1])) + norm(s[1]).length).match(/^[^\d]{0,6}?(\d+(?:\.\d+)?)(%?)/);
     if (n && !(set && !/^(atk|hp)$/.test(s[0]) && 'en.def' in set)) { /* ステータスの増減。「+10%」は足し、「50%なら」はその値に合わせる */
       const S = A.last.S, flat = s[0] === 'atk' && !n[2], k = s[0] === 'atk' ? flat ? 'flatAtk' : 'atkPct' : s[0], plus = /\+|増|足|上げ|プラス/.test(q), el = inputOf('man.' + k);
@@ -235,7 +241,7 @@
     const st = kinds.length === 1 && /suit|rev|mot|cat|ally/.test(kinds[0]) && l.find(x => !typeOf(q.replace(norm(x[1]), '')) || !/Dmg$/.test(x[0])) || null;
     return { kinds, sel: aim(q), set: pick ? given(q) : null, star, stat: st && /上|伸|増|高|盛|多/.test(q) ? st : null, mark: mine[0] };
   }
-  const typeOf = q => Object.keys(TYPE).filter(k => q.replace(/スキルレベル/g, '').includes(TYPE[k])).sort((a, b) => TYPE[b].length - TYPE[a].length)[0];
+  const typeOf = q => typeIn(q.replace(/スキルレベル/g, ''));
   /* 質問に出てくる技。なければ、いま見ている技 */
   function aim(q) {
     const R = A.last, m = R.moves.filter(x => q.includes(norm(x.m.n))).sort((a, b) => b.m.n.length - a.m.n.length)[0]; if (m) return m.m.id;
@@ -266,7 +272,7 @@
   function train(sel, set) {
     const base = amount(run(set || {}), sel), o = [], add = (n, s) => { try { const R = run({ ...set, ...s }); o.push({ n, d: amount(R, sel) / base - 1, R }); } catch (e) { /* 選べない値 */ } };
     if (!base) return o;
-    for (const [p, n, up] of [['lv', 'レベル', 0], ['con', '心象深度', 1], ['sk.basic', '通常攻撃のスキルレベル', 1], ['sk.skill', 'スキルのスキルレベル', 1], ['sk.ult', '必殺技のスキルレベル', 1], ['sk.chain', '奇襲のスキルレベル', 1], ['mot.lv', 'モーティヴのレベル', 0], ['mot.ref', 'モーティヴの共感', 1], ['all.lv', '装備レベル', 0], ['all.ra', '装備のレア度', 0], ['all.ref', '装備4つの研究段階', 1], ['rev.ra', '啓示のレア度', 0], ['rev.st', '啓示の研究段階', 1]]) {
+    for (const [p, n, up] of [['lv', 'レベル', 0], ['con', '心象深度', 1], ['sk.basic', '基本攻撃のスキルレベル', 1], ['sk.skill', 'スキルのスキルレベル', 1], ['sk.ult', '必殺技のスキルレベル', 1], ['sk.chain', '奇襲のスキルレベル', 1], ['mot.lv', 'モーティヴのレベル', 0], ['mot.ref', 'モーティヴの共感', 1], ['all.lv', '装備レベル', 0], ['all.ra', '装備のレア度', 0], ['all.ref', '装備4つの研究段階', 1], ['rev.ra', '啓示のレア度', 0], ['rev.st', '啓示の研究段階', 1]]) {
       const e = inputOf(p); if (!e || e.selectedIndex < 0) continue; const os = [...e.options], i = up ? e.selectedIndex + 1 : 0; if (i >= os.length || i === e.selectedIndex) continue;
       add(`${n}を ${os[e.selectedIndex].textContent.split('（')[0]} → ${os[i].textContent.split('（')[0]}`, { [p]: os[i].value });
     }
@@ -339,7 +345,7 @@
   }
 
   /* ---- 答え：設定の仕方 ---- */
-  const HOW = { b: 'レベル、心象深度（凸）、ステータスノード、パッシブを、ゲームの育成状況に合わせます。', sk: '4種のスキルレベルを合わせます。チャージ攻撃と致命攻撃は、通常攻撃のレベルを使います。', m: '付けているモーティヴ、レベル、共感（重ねた数）を合わせます。', g: '4部位をまとめて選ぶか、部位ごとに選びます。4部位が同じセットのときだけ、セット効果が入ります。',
+  const HOW = { b: 'レベル、心象深度（凸）、ステータスノード、パッシブを、ゲームの育成状況に合わせます。', sk: '4種のスキルレベルを合わせます。チャージ攻撃と致命攻撃は、基本攻撃レベルを使います。', m: '付けているモーティヴ、レベル、共感（重ねた数）を合わせます。', g: '4部位をまとめて選ぶか、部位ごとに選びます。4部位が同じセットのときだけ、セット効果が入ります。',
     r: '啓示、レア度、研究段階と、付いている追記4つを合わせます。', c: '使っている触媒を3つまで選びます。', t: '味方の枠を押すと、3人まで続けて選べます。「決定」を押すと、おすすめ装備で入ります。心象深度や装備は、そのあと変えられます。', fx: '条件付きの効果を、1つずつオン・オフします。重なるものは個数を選びます。初期状態は全部最大の理想条件です。',
     e: '「プリセット」で相手を選ぶか、防御力と耐性を直接入れます。「攻撃力+30%」は仮想実験の長期課題の最初の60秒だけなので、それ以外ではオフにします。ブレインストーミングの効果は期間ごとに変わるため、「手動補正」か敵の耐性に入れます。', x: '設定欄にない効果を足します。ゲームの値と差があるときは、差の分だけ入れます。マイナスも入れられます。', z: '全キャラの装備だけをおすすめに戻すか、保存データをすべて消すかを選べます。直後なら「元に戻す」が使えます。' };
   const WORD = { b: /心象深度|凸|ノード|パッシブ|キャラ(クター)?の?レベル|限界突破|^レベル/, sk: /スキルレベル|技のレベル|天賦/, m: /モーティヴ|モーティブ|武器|共感/, g: /装備|セット|部位|首飾り|アクセ/, r: /啓示|追記|(?<!装備の)研究/, c: /触媒/, t: /味方|編成|パーティ|サポーター/, fx: /発動中|効果|バフ|スタック/, e: /敵|ボス|耐性|防御|プリセット|仮想実験|長期課題|ブレインストーミング|環境|ブレイク|防御損耗/, x: /手動|補正|直接入力/, z: /リセット|初期化|消去/ };
@@ -349,7 +355,7 @@
   }
   /* 欄の名前か、言い換え（WORD）のうち、いちばん長く一致したものの欄 */
   function field(q) {
-    const c = inputs().map(e => [e.closest('details.sec').dataset.k, norm(label(e).replace(/（.*/, ''))]).filter(([, n]) => n.length > 1 && q.includes(n)).map(([k, n]) => [k, n.length]);
+    const c = inputs().map(e => [e.closest('details.sec').dataset.k, norm(label(e).replace(/（.*/, ''))]).filter(([, n]) => n.length > 1 && (q.includes(n) || n === '基本攻撃' && q.includes('通常攻撃'))).map(([k, n]) => [k, n.length]);
     for (const k in WORD) { const m = q.match(WORD[k]); if (m) c.push([k, m[0].length + .5]); }
     return (c.sort((a, b) => b[1] - a[1])[0] || [])[0];
   }
@@ -406,12 +412,12 @@
     if (/長押し/.test(q)) l = c.mv.filter(m => m.n.includes('長押し')); if (l.length) return l;
     const w = q.replace(/(って|とは|は)?(何|いくつ|どのくらい|どれくらい|どう|なぜ|なんで).*$|(を|が)?(教え|知りた|見た|出し).*$/, '').replace(/^の|の?(ダメージ|倍率|威力|火力|計算|数値|ヒット数|内訳)+(は|って)?$|(は|って|とは)$/g, '');
     if (w.length > 1 && !Object.values(TYPE).includes(w)) l = c.mv.filter(m => norm(m.n).includes(w)); if (l.length) return l;
-    const t = Object.keys(TYPE).filter(k => q.includes(TYPE[k])).sort((a, b) => TYPE[b].length - TYPE[a].length)[0]; return c.mv.filter(m => m.t === t);
+    const t = typeIn(q); return c.mv.filter(m => m.t === t);
   }
   const quote = n => n.includes('「') ? n : `「${n}」`;
   const power = m => m.h.reduce((a, h) => a + SP.arr[h[1]][7] * h[2], 0);
   const spec = m => { const n = m.h.reduce((a, h) => a + h[2], 0); return `- ${m.n}：${pc(power(m))}${m.h.some(h => h[3] !== undefined) ? '＋固定値' : ''}${n > 1 ? `（${n}ヒットの合計）` : ''}`; };
-  const away = (c, l, head) => `**${head}**\nいま計算しているのは${E.shortName(A.last.c)}なので、ダメージの代わりに倍率を出します（${l.every(m => E.LV[m.t] === E.LV[l[0].t]) ? { basic: '通常攻撃', skill: 'スキルの', ult: '必殺技', chain: '奇襲' }[E.LV[l[0].t]] : '4種のスキル'}レベルが8のとき）。\n${l.slice(0, 8).map(spec).join('\n')}${l.length > 8 ? `\nほか${l.length - 8}種` : ''}\nダメージを見るには、いちばん上の枠で${E.shortName(c)}を選んでから、もう一度聞いてください。\n[[team]]`;
+  const away = (c, l, head) => `**${head}**\nいま計算しているのは${E.shortName(A.last.c)}なので、ダメージの代わりに倍率を出します（${l.every(m => E.LV[m.t] === E.LV[l[0].t]) ? { basic: '基本攻撃', skill: 'スキルの', ult: '必殺技', chain: '奇襲' }[E.LV[l[0].t]] : '4種のスキル'}レベルが8のとき）。\n${l.slice(0, 8).map(spec).join('\n')}${l.length > 8 ? `\nほか${l.length - 8}種` : ''}\nダメージを見るには、いちばん上の枠で${E.shortName(c)}を選んでから、もう一度聞いてください。\n[[team]]`;
   function skill(q) {
     const o = owner(q), me = A.last.c, all = o ? [o[0]] : SP.chars; /* 技名の中の数字や言葉（「研究結果300」など）は、ほかの質問の印とみなさない */
     if (OTHER.test(all.flatMap(c => c.mv).map(m => norm(m.n)).sort((a, b) => b.length - a.length).reduce((a, n) => a.replace(n, ''), q))) return '';
@@ -484,7 +490,7 @@
       if (/レベル|どこ|設定/.test(q)) return '';
       const R = A.last, m = R.moves.filter(x => q.includes(norm(x.m.n))).sort((a, b) => b.m.n.length - a.m.n.length)[0]; if (m) return explain(m.m.id);
       if (/共振(?!効率|耐性|会心)/.test(q)) return explain('@res') + ' [[rules-res]]';
-      const t = Object.keys(TYPE).filter(k => q.includes(TYPE[k])).sort((a, b) => TYPE[b].length - TYPE[a].length)[0], l = t && R.moves.filter(x => x.m.t === t).sort((a, b) => b.exp - a.exp);
+      const t = typeIn(q), l = t && R.moves.filter(x => x.m.t === t).sort((a, b) => b.exp - a.exp);
       return l && l.length ? explain(l[0].m.id) : ''; } },
     { k: 'set', t: '敵はどこで設定する？', re: /どこ|設定|変え|入力|入れ|やり方|方法|選|どうやって|ブレイク(中|状態)?に(する|した)/, a: q => { const k = field(q); return k ? setting(k) : ''; } },
     { k: 'now', t: 'いま表示中のダメージはどう計算された？', ex: ['計算式を見せて', 'この数字はどこから来た？', 'ダメージの求め方', 'なぜこの値になる？'], re: /計算式|計算の流れ|どこから(来|き)た|表示中|いまの|今の|この(数値|値|数字|ダメージ|計算)|なぜ|なんで|どう(して|計算)|内訳|理由|(ダメージ|数値|値)が?(高|低|大き|小さ)|計算過程/, a: q => !/表示中|内訳|この|いま|今/.test(q) && rule(q, 4) ? '' : explain() },
