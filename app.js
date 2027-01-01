@@ -260,7 +260,7 @@
     const fxRow = f => {
       const n = E.stackOf(b, f), bad = R.met[f.id] === false;
       const ctl = f.mis ? '<small>属性違い</small>' : f.fixed ? `<small>${bad ? '条件未達' : '自動'}</small>` : f.m > 1 ? `<select aria-label="スタック数" data-fx="${f.id}">${opt(range(0, f.m), n)}</select>` : `<input class="sw" type="checkbox" aria-label="${esc(f.c)}" data-fx="${f.id}"${n ? ' checked' : ''}>`;
-      return `<div class="fx${!n || bad ? ' off' : ''}"><div><b>${esc(vText(f))}</b><small>${source(f)}｜${esc(f.c)}${f.m > 1 ? `｜最大${f.m}` : ''}${f.d ? `｜${f.d}秒` : ''}｜${target[f.s]}${f.mis ? `｜装着者が${E.EL[f.mis]}属性でないため無効` : bad && !f.fixed ? '｜条件未達のため無効' : ''}</small></div>${ctl}</div>`;
+      return `<div class="fx${!n || bad ? ' off' : ''}"><div><b>${esc(vText(f))}</b><small>${source(f)}｜${esc(f.c)}${f.m > 1 ? `｜最大${f.m}` : ''}${n > 0 && n < 1 ? `｜平均${Math.max(1, Math.round(n * 100))}%で計算中` : ''}${f.d ? `｜${f.d}秒` : ''}｜${target[f.s]}${f.mis ? `｜装着者が${E.EL[f.mis]}属性でないため無効` : bad && !f.fixed ? '｜条件未達のため無効' : ''}</small></div>${ctl}</div>`;
     };
     const own = R.fxs.filter(f => !f.ally), al = R.fxs.filter(f => f.ally), skN = E.LN;
     const real = t => E.skillLv(full(), t), bonus = ['basic', 'skill', 'ult', 'chain'].map(t => real(t) - b.sk[t]);
