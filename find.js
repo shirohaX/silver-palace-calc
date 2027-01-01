@@ -13,14 +13,15 @@
     foe: ['パリィと回避', [['0', '入れた分だけ'], ['1', '必ず成功する']]],
   }, SLOT = { mot: 'モーティヴ', suit: '装備セット', rev: '啓示' }, ROM = ['なし', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ'];
   const VALID = { mot: (v, c) => E.MM.has(v) && E.MM.get(v).cl === c.cl, suit: v => v === '' || E.SM.has(v), rev: v => E.RM.has(String(v)) };
-  const START = () => ({ who: 'one', aim: 'team', mot: 'mix', cat: 'find', ult: '0', foe: '0', fx: {}, pin: {}, hit: {} }); let o = START(); /* hit＝全員分を選ぶとき、役割と違う扱いにしたキャラ { キャラ: 1 ダメージを出す、0 出さない }、 fx＝利用者が決めた、効果を数えるか（1 いつも、0 数えない）、pin＝キャラごとの固定 { mot suit rev }、aim＝支援・回復役で大きくするもの（team 味方の攻撃役、self 本人）、who＝装備を選ぶ人（one 選んだキャラ、all 編成の全員） */
+  const START = () => ({ who: 'one', aim: 'team', mot: 'mix', cat: 'find', ult: '0', foe: '0', fx: {}, pin: {}, hit: {}, seq: {}, line: '0' }); let o = START(); /* line＝「ローテーション例」も、書いてある順番で計算するか（全キャラ共通）、seq＝キャラごとの技の順番 { on: 1 使う・2 例を見ている間は休み・0 使わない, l: [[技のID, 続けて出す回数], …] }、 hit＝全員分を選ぶとき、役割と違う扱いにしたキャラ { キャラ: 1 ダメージを出す、0 出さない }、 fx＝利用者が決めた、効果を数えるか（1 いつも、0 数えない）、pin＝キャラごとの固定 { mot suit rev }、aim＝支援・回復役で大きくするもの（team 味方の攻撃役、self 本人）、who＝装備を選ぶ人（one 選んだキャラ、all 編成の全員） */
   try {
-    const s = JSON.parse(localStorage.getItem(KEY)) || {}; if (s.aim === 'self') o.aim = 'self'; if (s.who === 'all') o.who = 'all'; for (const k in OPT) if (OPT[k][1].some(x => x[0] === String(s[k]))) o[k] = String(s[k]); for (const k in s.fx || {}) if (s.fx[k] === 0 || s.fx[k] === 1) o.fx[k] = s.fx[k];
+    const s = JSON.parse(localStorage.getItem(KEY)) || {}; if (s.aim === 'self') o.aim = 'self'; if (s.who === 'all') o.who = 'all'; if (s.line === '1') o.line = '1'; for (const k in OPT) if (OPT[k][1].some(x => x[0] === String(s[k]))) o[k] = String(s[k]); for (const k in s.fx || {}) if (s.fx[k] === 0 || s.fx[k] === 1) o.fx[k] = s.fx[k];
     for (const id in s.pin || {}) if (E.CM.has(id) && s.pin[id]) o.pin[id] = { ...s.pin[id] };
     for (const id in s.hit || {}) if (E.CM.has(id) && (s.hit[id] === 0 || s.hit[id] === 1)) o.hit[id] = s.hit[id];
+    for (const id in s.seq || {}) { const q = s.seq[id], has = i => E.CM.get(id).mv.some(m => m.id === i); if (E.CM.has(id) && q && Array.isArray(q.l)) o.seq[id] = { on: [1, 2].includes(q.on) ? q.on : 0, l: q.l.filter(x => Array.isArray(x) && has(x[0]) && x[1] > 0 && x[1] < 1000 && x[1] % 1 === 0).map(x => [x[0], x[1]]) }; }
   } catch (e) { /* 保存なし */ }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* 保存不可 */ } A.settled(); };
-  const args = s => ({ mot: o.mot, cat: o.cat, ult: s.plan && s.plan.none.includes(s.id) ? 0 : +o.ult, foe: o.foe === '1', fx: o.fx, ...s.team && { team: s.team }, ...s.full && { aim: s.dealer } }), on = () => $('gear').classList.contains('on'), key = x => JSON.stringify(x);
+  const args = s => ({ mot: o.mot, cat: o.cat, ult: s.plan && s.plan.none.includes(s.id) ? 0 : +o.ult, foe: o.foe === '1', fx: o.fx, ...s.seq && Object.keys(s.seq).length && { seq: s.seq }, ...s.team && { team: s.team }, ...s.full && { aim: s.dealer } }), on = () => $('gear').classList.contains('on'), key = x => JSON.stringify(x);
 
   /* ---- いまの条件 ---- */
   let own = '', mine = {}; const moves = {}; /* moves＝全員分を選ぶとき、味方に回したキャラの「自分で決めた回数」（例の1つ目のままなら持たない）、own＝「自分で決める」を開いているキャラ、mine＝例に替える前に入れていた回数（キャラごと） */
@@ -31,15 +32,32 @@
   const deal = (l, h) => { l.forEach(i => { if (h.includes(i) === B.isAtk(i)) delete o.hit[i]; else o.hit[i] = +h.includes(i); }); save(); draw(); }, duty = id => /火力|制圧|支援|回復/.exec(E.CM.get(id).role)[0], both = l => `${l.map(nm).join('と')}のダメージ${l.length > 1 ? 'の合計' : ''}`; /* deal＝編成 l のうち h をダメージを出すキャラにする */
   const bits = ({ gear, rev, mot, cats }) => ({ gear, rev, mot, cats }), worn = b => ({ suit: E.suitOf(b) || '', mot: b.mot.id, ref: b.mot.ref, rev: b.rev.id, cats: b.cats });
   const turn1 = id => ((SPX.rot[id] || { l: [] }).l[0] || { k: {} }).k;
+  /* ---- 技の順番 ---- o.seq の並び。回数の元は計算機のコンボ（st.combo）なので、そちらが変わっていたら合わせる（余りは後ろから減らし、足りない分は後ろに足す） */
+  const short = i => i.replace(/_(BasicAttack|ChargeAttack|SelfSkill|Ultimate|ChainSkill|Execution)$/, ''), count = l => l.reduce((a, [i, n]) => { a[i] = (a[i] || 0) + n; return a; }, {}), flow = l => l.flatMap(([i, n]) => Array(n).fill(i)), ordered = id => !!o.seq[id] && o.seq[id].on === 1 && o.seq[id].l.length > 0;
+  const join = l => l.reduce((a, x) => { const p = a[a.length - 1]; if (!(x[1] > 0)) return a; if (p && p[0] === x[0]) { p[1] += x[1]; p[2] = p[2] || x[2]; } else a.push([...x]); return a; }, []); /* 隣り合う同じ技を1つにまとめる。3つ目は、選んでいる印 */
+  function fit(id, l, k) {
+    const left = { ...k }, a = l.map(([i, n]) => { const m = Math.min(n, left[i] || 0); left[i] = (left[i] || 0) - m; return [i, m]; });
+    return join([...a, ...E.CM.get(id).mv.map(m => [m.id, left[m.id] || 0])]);
+  }
+  /* 初めの並び：回数が合う例（なければ例の1つ目）の順番に合わせる */
+  const given = (id, x) => x.q.split(' ').map(t => { const [i, n] = t.split('*'); return [E.CM.get(id).mv.find(m => short(m.id) === i).id, +n || 1]; }); /* 例 x の並び */
+  const first = (id, k) => { const l = (SPX.rot[id] || { l: [] }).l, x = l.find(y => flat(y.k) === flat(k)) || l[0]; return fit(id, x ? given(id, x) : [], k); };
+  let mark = -1; /* 並びの中で、選んでいる技の番号 */
+  /* 並びを入れ替える。l の3つ目に印がある技を、選んだままにする */
+  function lay(s, l) { const a = join(l), c = count(a); mark = a.findIndex(x => x[2]); o.seq[s.id] = { on: 1, l: a.map(x => [x[0], x[1]]) }; own = s.id; save(); A.combine(a.length ? { ...c, ...'@res' in s.combo && { '@res': s.combo['@res'] } } : {}); }
+  let grab = null; /* つまんでいる技（下の「技をつまんで動かす」） */
+  const kept = id => ordered(id) ? count(o.seq[id].l) : moves[id]; /* 味方に回したキャラの、自分で決めた回数 */
   /* 全員分の答え（plan）。同じ編成なら、だれを選んでいても同じ鍵になるように、キャラの番号の順に並べる。{ gear: { キャラ: 設定 }, v, none } */
-  const plans = new Map(), planKey = (s, free) => key([[{ b: s.b, k: s.combo }, ...s.team].filter(Boolean).map(({ b, k }) => [b.char, b.lv, b.con, b.nodes, b.passive, b.sk, b.man, b.mot.lv, b.gear.map(g => [g.lv, g.ra, g.ref]), b.rev.ra, b.rev.st, flat(k), Object.entries(b.fx).filter(x => /^self_/.test(x[0])).sort(), free ? {} : pins(b.char), o.mot === 'keep' && [b.mot.id, b.mot.ref], o.cat === 'keep' && b.cats.filter(Boolean)]).sort((p, q) => p[0] - q[0]), s.dealer, Object.entries(s.b.fx).map(([k, n]) => { const m = /^al(\d)_(.*)/.exec(k); return m && !B.WORN.test(m[2]) && [s.b.allies[m[1]].char, m[2], n]; }).filter(Boolean).sort(), s.b.enemy, args({})]);
+  const plans = new Map(), planKey = (s, free) => key([[{ b: s.b, k: s.combo }, ...s.team].filter(Boolean).map(({ b, k }) => [b.char, b.lv, b.con, b.nodes, b.passive, b.sk, b.man, b.mot.lv, b.gear.map(g => [g.lv, g.ra, g.ref]), b.rev.ra, b.rev.st, flat(k), Object.entries(b.fx).filter(x => /^self_/.test(x[0])).sort(), free ? {} : pins(b.char), o.mot === 'keep' && [b.mot.id, b.mot.ref], o.cat === 'keep' && b.cats.filter(Boolean)]).sort((p, q) => p[0] - q[0]), s.dealer, Object.entries(s.b.fx).map(([k, n]) => { const m = /^al(\d)_(.*)/.exec(k); return m && !B.WORN.test(m[2]) && [s.b.allies[m[1]].char, m[2], n]; }).filter(Boolean).sort(), s.b.enemy, s.seq, args({})]);
   function now() { /* team＝支援・回復役を、味方のダメージで選ぶときの、味方3人の設定と技（ローテーション例の1つ目）、combo＝計算に使うコンボ、ex＝使っている例の番号（−1は自分で決めた回数） */
-    const s = A.setup(), id = s.b.char, l = (SPX.rot[id] || { l: [] }).l, bare = !some(s.combo) && own !== id && l.length > 0;
-    const ids = [id, ...s.b.allies.map(a => a.char).filter(Boolean)], dealer = dealers(ids), full = o.who === 'all' && ids.length > 1 && dealer.length > 0, team = (full || o.aim === 'team' && helper(id) && s.b.allies.some(a => a.char && B.isAtk(a.char))) && A.squad().map(b => b && { b, k: full && moves[b.char] || turn1(b.char) }), combo = bare ? l[0].k : s.combo;
-    const r = { ...s, id, l, team, raw: s.combo, combo, full, dealer, real: { b: s.b, team } }; /* real＝計算機と味方の枠に入っている、そのままの設定 */
+    const s = A.setup(), id = s.b.char, l = (SPX.rot[id] || { l: [] }).l, live = !!o.seq[id] && o.seq[id].on === 1 && (own === id || some(s.combo) || o.seq[id].l.length > 0), idle = !some(s.combo) && own !== id, bare = idle && !live && l.length > 0; /* live＝順番を決めている、idle＝計算機のコンボが空 */
+    const ids = [id, ...s.b.allies.map(a => a.char).filter(Boolean)], dealer = dealers(ids), full = o.who === 'all' && ids.length > 1 && dealer.length > 0, team = (full || o.aim === 'team' && helper(id) && s.b.allies.some(a => a.char && B.isAtk(a.char))) && A.squad().map(b => b && { b, k: full && kept(b.char) || turn1(b.char) }), rows = live ? idle ? o.seq[id].l : fit(id, o.seq[id].l, s.combo) : null, combo = bare ? l[0].k : live && idle ? count(rows) : s.combo;
+    const ex = own === id || live ? -1 : bare ? 0 : l.findIndex(x => flat(x.k) === flat(s.combo)), asEx = o.line === '1' ? i => i === id ? l[ex] : (SPX.rot[i] || { l: [] }).l.find(x => flat(x.k) === flat(full && kept(i) || turn1(i))) : () => null, line = live ? rows : asEx(id) ? given(id, l[ex]) : null;
+    const plan = ids.map(i => [i, i === id ? line : !team ? null : full && ordered(i) ? o.seq[i].l : asEx(i) ? given(i, asEx(i)) : null]).filter(x => x[1] && x[1].length), seq = Object.fromEntries(plan.map(([i, x]) => [i, flow(x)])), told = plan.map(x => x[0]).filter(i => !(i === id ? live : full && ordered(i))); /* rows＝選んだキャラの、自分で決めた並び（書き換える物）、line＝選んだキャラの、計算に使う並び（例の順番も含む）、seq＝計算に使う全員の並び、told＝そのうち、例の順番で計算する人 */
+    const r = { ...s, id, l, team, raw: s.combo, combo, rows, line, seq, told, full, dealer, real: { b: s.b, team } }; /* real＝計算機と味方の枠に入っている、そのままの設定 */
     if (full) { r.pk = planKey(r); r.plan = plans.get(r.pk); r.fk = planKey(r, 1); r.free = plans.get(r.fk); if (r.plan) { const g = r.plan.gear; r.b = { ...s.b, allies: s.b.allies.map(a => g[a.char] ? { ...a, ...worn(g[a.char]) } : a) }; r.team = team.map(p => p && g[p.b.char] ? { ...p, b: { ...p.b, ...bits(g[p.b.char]) } } : p); } }
-    if (full) { r.held = crewOf(r).flatMap(i => Object.keys(pins(i)).map(k => [i, k])); r.odd = crewOf(r).filter(i => flat(i === id ? combo : moves[i] || turn1(i)) !== flat(turn1(i))); } /* held＝固定した物 [キャラ, 枠]、odd＝技の回数が例の1つ目と違うキャラ */
-    return { ...r, ex: own === id ? -1 : bare ? 0 : l.findIndex(x => flat(x.k) === flat(s.combo)) };
+    if (full) { r.held = crewOf(r).flatMap(i => Object.keys(pins(i)).map(k => [i, k])); r.odd = crewOf(r).filter(i => flat(i === id ? combo : kept(i) || turn1(i)) !== flat(turn1(i))); } /* held＝固定した物 [キャラ, 枠]、odd＝技の回数が例の1つ目と違うキャラ */
+    return { ...r, ex };
   }
   const pins = id => { const p = o.pin[id] || {}, c = E.CM.get(id); return Object.fromEntries(Object.keys(SLOT).filter(k => k in p && VALID[k](p[k], c) && !(k === 'mot' && o.mot === 'keep')).map(k => [k, p[k]])); };
   const less = (p, k) => Object.fromEntries(Object.entries(p).filter(x => x[0] !== k));
@@ -66,7 +84,7 @@
     if (s.full && !(s.plan && s.free) && on() && some(s.combo)) return draft(s);
     const c = cond(s), p = pins(s.id), j = c + key(p), l = [...new Map([p, {}, ...Object.keys(p).map(k => less(p, k))].map(x => [key(x), x])).values()], want = l.filter(x => !(mem.c === c && mem.m.has(key(x)))), get = x => mem.m.get(key(x));
     if (!on() || !some(s.combo)) { stop(); if (!some(s.combo)) shown = null; return; }
-    if (!want.length) { if (job) stop(); shown = { id: s.id, full: s.full, plan: s.plan, top: s.full ? Math.max(s.free.v, (get({}).best || { v: 0 }).v) : (get({}).best || { v: 0 }).v, j, p, all: get({}), cur: get(p), list: Object.fromEntries(Object.keys(SLOT).map(k => [k, get(less(p, k))[k]])) }; return; }
+    if (!want.length) { if (job) stop(); shown = { id: s.id, full: s.full, plan: s.plan, top: Math.max(s.full ? s.free.v : 0, ...l.map(x => (get(x).best || { v: 0 }).v)), j, p, all: get({}), cur: get(p), list: Object.fromEntries(Object.keys(SLOT).map(k => [k, get(less(p, k))[k]])) }; return; }
     if (job === j || bad === j) return;
     stop(); job = j; bad = ''; const id = run; let i = 0, g = null;
     timer = setTimeout(function step() {
@@ -98,7 +116,7 @@
   const drop = (l, v, attr) => `<select ${attr}>${l.map(([k, t]) => `<option value="${k}"${String(k) === String(v) ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
   function inputs(s) {
     const c = E.CM.get(s.id), name = esc(E.shortName(c)), n = size(s.combo), seg = s.l.map((x, i) => [i, s.l.length > 1 ? `例${i + 1}` : 'ローテーション例']);
-    let ty = ''; const moves = () => `<div class="mvs">${c.mv.map(m => { const k = s.combo[m.id] || 0, h = m.t === ty ? '' : `<h4>${E.TG[ty = m.t]}</h4>`; return `${h}<div class="${k ? '' : 'n0'}"><span>${esc(m.n)}</span><p><button data-gd="${m.id}" aria-label="${esc(m.n)}を1回減らす"${k ? '' : ' disabled'}>−</button><b>${k}</b><button data-ga="${m.id}" aria-label="${esc(m.n)}を1回増やす">＋</button></p></div>`; }).join('')}<button class="btn" data-gb="zero"${n ? '' : ' disabled'}>全部0にする</button></div>`;
+    let ty = ''; const moves = () => `<div class="mvs">${c.mv.map(m => { const k = s.combo[m.id] || 0, h = m.t === ty ? '' : `<h4>${E.TG[ty = m.t]}</h4>`; const at = s.rows ? s.rows.map((x, i) => x[0] === m.id ? i + 1 : 0).filter(Boolean) : []; return `${h}<div class="${k ? '' : 'n0'}"><span>${esc(m.n)}${at.length ? `<small>${at.join('・')}番目</small>` : ''}</span><p><button data-gd="${m.id}" aria-label="${esc(m.n)}を1回減らす"${k ? '' : ' disabled'}>−</button><b>${k}</b><button data-ga="${m.id}" aria-label="${esc(m.n)}を1回増やす">＋</button></p></div>`; }).join('')}<button class="btn" data-gb="zero"${n ? '' : ' disabled'}>全部0にする</button></div>`;
     const more = Object.keys(OPT).filter(k => k !== 'mot'), foe = A.enemyText(), diff = [custom(s) && `ダメージを出すキャラ：${s.dealer.map(nm).join('と')}`, ...more.filter(k => o[k] !== OPT[k][1][0][0]).map(k => `${OPT[k][0]}：${OPT[k][1].find(x => x[0] === o[k])[1]}`), foe && `敵：${foe}`].filter(Boolean), nfx = Object.keys(o.fx).length;
     put($('g-in'), `<h2>最適装備を探す</h2><p class="ld">キャラを選ぶと、ダメージがいちばん大きくなる装備一式を計算します。</p>
       <div class="stp"><h3><i>1</i>キャラ<span><b>${name}</b><br>${E.EL[c.el]}・★${c.r}・${c.role}</span></h3><div class="fcs" role="group" aria-label="装備を探すキャラ">${SP.chars.map(x => `<button data-gc="${x.id}" aria-pressed="${x.id === s.id}" aria-label="${esc(x.n)}" title="${esc(x.n)}" style="--c:${A.COL[x.el]}"${A.locked(x.id) ? ' disabled' : ''}>${A.face(x.id)}</button>`).join('')}<button class="all" data-gp="main" aria-haspopup="dialog" aria-label="名前つきの一覧から選ぶ">一覧</button></div></div>
@@ -107,10 +125,22 @@
       ${helper(s.id) && !s.full ? `<div class="stp"><h3><i>4</i>大きくするもの<span>${s.team ? '味方のダメージ' : '本人のダメージ'}</span></h3><div class="seg" role="group" aria-label="大きくするもの"><button data-gt="team" aria-pressed="${!!s.team}"${aims(s).length ? '' : ' disabled'}>味方のダメージ</button><button data-gt="self" aria-pressed="${!s.team}">本人のダメージ</button></div><p class="ord">${s.team ? `<b>${aims(s).join('と')}のダメージを大きくします。</b>味方の技は、それぞれの「ローテーション例」の1周分です。` : aims(s).length ? `味方を強くする効果は入りません。` : '味方に火力役か制圧役を入れると、「味方のダメージ」を選べます。'}</p></div>` : ''}
       <div class="stp"><h3><i>${helper(s.id) && !s.full ? 5 : 4}</i>使う技<span>${n ? `${s.ex < 0 ? '' : '1周分・'}${n}回` : 'まだ入っていません'}</span></h3>
         <div class="seg" role="group" aria-label="使う技の決め方">${seg.map(([i, t]) => `<button data-gr="${i}" aria-pressed="${s.ex === i}">${t}</button>`).join('')}<button data-gb="own" aria-pressed="${s.ex < 0}">自分で決める</button></div>
-        ${s.ex >= 0 ? `<p class="ord">${s.l[s.ex].t ? `<b>${s.l[s.ex].t}</b>` : ''}${s.l[s.ex].o}</p>` : `${moves()}${s.combo['@res'] !== undefined ? `<p class="note">共振は、計算機で決めた${s.combo['@res']}回で計算します。</p>` : ''}`}</div>
+        ${s.ex >= 0 ? `<p class="ord">${s.l[s.ex].t ? `<b>${s.l[s.ex].t}</b>` : ''}${s.l[s.ex].o}</p>${told(s)}` : `${order(s)}${moves()}${s.combo['@res'] !== undefined ? `<p class="note">共振は、計算機で決めた${s.combo['@res']}回で計算します。</p>` : ''}`}</div>
       <div class="dts">${det('opt', `<span>くわしい条件</span><small>${diff.join('、') || '敵・ブレイク・触媒など'}</small>`, () => `${s.full ? whose(s) : ''}<div class="g">${more.map(k => `<label class="f">${OPT[k][0]}${s.full && k === 'ult' ? '（全員）' : ''}${drop(OPT[k][1], o[k], `data-go="${k}"`)}</label>`).join('')}</div>${foes(s)}<p class="note">レベルとスキルレベルは、<a href="#calc">計算機</a>に入っている設定を使います。</p>`)}
       ${n ? det('rule', `<span>効果の数え方を直す</span>${nfx ? `<small>${nfx}件変更中</small>` : ''}`, () => rules(s)) : ''}</div>
       <div class="rst"><button class="btn" data-tool="all">すべての設定をリセット</button></div>${A.undone()}`);
+  }
+  /* 例を、書いてある順番で計算するか（2027-01-01の利用者の確認済み）。並びは見るだけで、動かすのは「自分で決める」 */
+  const WHOM = '<small>ローテーションを厳密に比べたい人向け</small></span></label><p class="note"><b>大まかに装備を知りたいときは、オフのままにしてください。</b>オンにすると、装備の効果を発動後の技だけに掛け、この順に1回だけ出すときの装備を選びます。</p>'; /* 順番を見る2つのスイッチに共通の、だれ向けか（2027-01-01の利用者の指定） */
+  const ONCE = '戦闘開始から、この順に1回だけ出した合計です。この順番で技を出せるかと、効果が切れる時間は見ません。', aid = s => s.team && !s.full ? `<b>${nm(s.id)}の装備が味方に付ける効果には、順番は関係しません。</b>` : '';
+  function told(s) {
+    const l = s.line, c = E.CM.get(s.id);
+    return `<div class="ods ex"><label class="chk"><input class="sw" type="checkbox" data-gz="1"${l ? ' checked' : ''}><span>この順番で計算する${WHOM}${l ? `<ol>${l.map(([i, n], j) => `<li><span class="ck"><i>${j + 1}</i><span>${esc(c.mv.find(m => m.id === i).n)}</span>${n > 1 ? `<b>×${n}</b>` : ''}</span></li>`).join('')}</ol><p class="note">${ONCE}${aid(s)}順番を変えるときは、「自分で決める」を押します。</p>` : ''}</div>`;
+  }
+  /* 技の順番を決める欄。技をつまんで動かすか、押して選んでボタンで前後に動かす。＋は、選んだ技のすぐ後（選んでいなければ最後）に足す */
+  function order(s) {
+    const l = s.rows, c = E.CM.get(s.id), x = l && l[mark], b = (k, t, ok) => `<button class="btn" data-gl="${k}"${ok ? '' : ' disabled'}>${t}</button>`;
+    return `<div class="ods"><label class="chk"><input class="sw" type="checkbox" data-gq="1"${l ? ' checked' : ''}><span>技の順番も決める${WHOM}${!l ? '' : l.length ? `${l.length > 1 ? '<p class="note">ドラッグで入れ替え（スマホは長押しから）</p>' : ''}<ol>${l.map(([i, n], j) => { const t = esc(c.mv.find(m => m.id === i).n); return `<li${grab && grab.on && grab.i === j ? ' class="up"' : ''}><button data-gn="${j}" aria-pressed="${j === mark}" aria-label="${j + 1}番目 ${t}${n > 1 ? ` ${n}回` : ''}"><i>${j + 1}</i><span>${t}</span>${n > 1 ? `<b>×${n}</b>` : ''}</button></li>`; }).join('')}</ol><div class="mv">${b('-1', '← 前へ', x && mark > 0)}${b('1', '後ろへ →', x && mark < l.length - 1)}${b('0', '1回減らす', x)}</div><p class="note">${x ? '下の＋で足す技は、選んだ技のすぐ後に入ります。もう一度押すと、選ぶのをやめます。' : '技を押して選ぶと、上のボタンでも動かせます。下の＋で足す技は、最後に入ります。'}</p><p class="note">${ONCE}${aid(s)}</p>` : '<p class="note">下の＋を押した順に、技が並びます。</p>'}</div>`;
   }
   /* 全員分を選ぶときに、だれのダメージを大きくするか。支援役と回復役も選べる（2026-12-31の利用者の要望） */
   function whose(s) {
@@ -126,7 +156,7 @@
   /* 装備を選ぶ人：選んだキャラだけか、編成の全員か */
   function whom(s) {
     const l = s.b.allies.map((a, i) => ({ a, i })).filter(x => x.a.char), n = l.length + 1; if (n < 2) return '';
-    return `<div class="seg all4" role="group" aria-label="だれの装備を調べるか"><button data-gw="one" aria-pressed="${!s.full}">1人の装備を調べる<small>${nm(s.id)}だけ</small></button><button data-gw="all" aria-pressed="${s.full}">全員の装備を調べる<small>味方も入れて${n}人</small></button></div>${s.dealer.length ? '' : `<p class="ord">火力役と制圧役がいないので、「全員の装備を調べる」を押すと、${nm(s.id)}のダメージが大きくなるように選びます。</p>`}${s.full ? `<p class="ord"><b>味方も入れて、${n}人の装備をまとめて調べます。</b>${both(s.dealer)}が、いちばん大きくなる組み合わせです。だれのダメージにするかは、「くわしい条件」で変えられます。味方の技は、それぞれの「ローテーション例」の1周分です。${s.odd.some(i => i !== s.id) ? `${s.odd.filter(i => i !== s.id).map(nm).join('と')}は、自分で選んだ回数のままです。` : ''}</p>` : ''}`;
+    return `<div class="seg all4" role="group" aria-label="だれの装備を調べるか"><button data-gw="one" aria-pressed="${!s.full}">1人の装備を調べる<small>${nm(s.id)}だけ</small></button><button data-gw="all" aria-pressed="${s.full}">全員の装備を調べる<small>味方も入れて${n}人</small></button></div>${s.dealer.length ? '' : `<p class="ord">火力役と制圧役がいないので、「全員の装備を調べる」を押すと、${nm(s.id)}のダメージが大きくなるように選びます。</p>`}${s.full ? `<p class="ord"><b>味方も入れて、${n}人の装備をまとめて調べます。</b>${both(s.dealer)}が、いちばん大きくなる組み合わせです。だれのダメージにするかは、「くわしい条件」で変えられます。味方の技は、それぞれの「ローテーション例」の1周分です。${s.odd.some(i => i !== s.id) ? `${s.odd.filter(i => i !== s.id).map(nm).join('と')}は、自分で選んだ回数のままです。` : ''}${s.told.length ? `${s.told.length === n ? '技は、例の順番で計算します。' : `${s.told.map(nm).join('と')}は、例の順番で計算します。`}` : ''}${Object.keys(s.seq).length > s.told.length ? `${Object.keys(s.seq).filter(i => !s.told.includes(i)).map(nm).join('と')}は、自分で決めた技の順番で計算します。` : ''}</p>` : ''}`;
   }
   /* 凸の数：編成の全員の心象深度と、モーティヴの共感。どちらの選び方でも同じ場所に出す */
   function cons(s) {
@@ -152,7 +182,8 @@
   /* ---- 答え ---- */
   const pct = v => `${(v * 100).toFixed(1)}%`, plus = v => (v < 0 ? '−' : '+') + pct(Math.abs(v)), nameOf = { suit: y => y.suit ? E.SM.get(y.suit).n : '部位ごとに別のセット', rev: y => E.RM.get(String(y.rev)).n, mot: y => y.mot ? `★${E.MM.get(y.mot).r} ${E.MM.get(y.mot).n}` : 'なし' };
   const miss = (y, x) => x.f.mis ? '属性が違う' : x.short || y.R.met[x.f.id] === false ? 'ステータスの条件に届いていない' : '', noted = (y, x) => x.n > 0 && !miss(y, x), notes = y => y.hits ? [...y.notes].sort((a, b) => (a.f.s === 'self') - (b.f.s === 'self')) : y.notes.filter(x => x.f.s !== 'allies'); /* hits＝味方のダメージで選んだとき。味方に掛かる効果を先に出す */
-  const why = (y, pre) => { const l = notes(y).filter(x => x.f.id.startsWith(pre) && noted(y, x)); return `<ul class="why">${l.map(x => `<li>${esc(x.f.c)}　<b>${esc(vText(x.f))}${x.f.m > 1 ? ` ×${x.n}` : ''}</b>${y.hits && x.f.s === 'self' ? '（本人だけ）' : ''}</li>`).join('') || '<li>この技では発動する効果がなく、ステータスだけで選ばれています</li>'}</ul>`; };
+  const nth = i => { let n = 0; const l = now().line || []; return l.findIndex(x => (n += x[1]) > i) + 1; }; /* 出す順の i 回目（0から）が、並びの何番目の技か */
+  const why = (y, pre) => { const l = notes(y).filter(x => x.f.id.startsWith(pre) && noted(y, x)); return `<ul class="why">${l.map(x => `<li>${esc(x.f.c)}　<b>${esc(vText(x.f))}${x.f.m > 1 ? ` ×${x.n}` : ''}</b>${y.hits && x.f.s === 'self' ? '（本人だけ）' : ''}${x.f.fixed ? '' : x.each && x.uses ? `（${x.uses}回の技だけ）` : x.from > 0 ? `（${nth(x.from)}番目の技から）` : ''}</li>`).join('') || '<li>この技では発動する効果がなく、ステータスだけで選ばれています</li>'}</ul>`; };
   /* 押すと性能の小窓（item.js）が開く名前 */
   const itOf = (k, y, n) => { const id = y[k], t = n || nameOf[k](y); return id ? A.it(`${k}:${id}${k === 'mot' ? `:${y.b.mot.ref}` : ''}`, t) : esc(t); };
   /* 候補の「部位ごとに別のセット」の中身。頭のサブはどのセットも同じなので、残り3部位だけ。同じ種類が重なれば ×2 と書く */
@@ -183,7 +214,7 @@
       const d = y.v / (base(s) || y.v) - 1, l = d < 0 ? low(s) : [];
       return [`${aim(s, y)}の${y.hits.length > 1 ? '合計' : ''}ダメージ`, Math.abs(d) > 5e-4 ? `計算機に入っている装備より ${plus(d)}${l.length ? `<small>低い理由：${l.join('、')}</small>` : ''}` : '&nbsp;'];
     }
-    const n = B.reso(y.R, s.combo), t = B.total(y.R, s.combo), r = y.R.res.exp * n; return r > 0 && t > 0 ? [`技${size(s.combo)}回と共振${A.tm(n)}回の合計ダメージ`, `（共振の割合 ${Math.round(r / t * 100)}%）`] : [`使う技${size(s.combo)}回の合計ダメージ`, ''];
+    const n = y.steps ? y.rn : B.reso(y.R, s.combo), t = y.v, r = y.steps ? y.rs : y.R.res.exp * n; return r > 0 && t > 0 ? [`技${size(s.combo)}回と共振${A.tm(n)}回の合計ダメージ`, `（共振の割合 ${Math.round(r / t * 100)}%）`] : [`使う技${size(s.combo)}回の合計ダメージ`, ''];
   }
   function out(s) {
     const c = E.CM.get(s.id), name = esc(E.shortName(c)), y = shown && shown.cur.best, free = shown && !(s.full ? s.held : Object.keys(shown.p)).length, wait = !!job, ok = y && !wait, no = !some(s.combo), [what, more] = y ? sum(s, y) : ['&nbsp;', '&nbsp;'];
@@ -196,10 +227,10 @@
     put($('g-ans'), `${s.full ? four(s, y) : helper(s.id) ? lead(s) : ''}<div>${card('mot', y)}${card('suit', y)}${card('rev', y)}
       <div class="sl" id="g-ench"><h3>啓示の追記</h3><ul class="add">${y.b.rev.add.filter(a => a[0]).map(([k, n]) => `<li>${A.it(`ench:${k}`, A.enchLabel(k, n))}</li>`).join('')}</ul><p class="why">どれも最大の段階の値です${aided ? `。味方のダメージが同じになる物の中から、${name}の必殺チャージ効率とダメージで選んでいます` : ''}</p></div>
       <div class="sl" id="g-cat"><h3>触媒</h3>${cats.map(k => `<p class="nm">${A.it(`cat:${k}`, E.KM.get(k)[1])}</p>${why(y, `cat_${k}_`)}`).join('') || `<p class="nm">なし</p><p class="why">${o.cat === 'find' ? `${aided ? '味方の' : ''}ダメージが伸びる物がないか、味方の触媒でパワーを使い切っています` : '計算機で、触媒を選んでいません'}</p>`}</div></div>
-      <div class="row">${same ? '<a class="btn on" href="#calc">計算機で見る</a>' : '<button class="btn on" data-gb="wear">' + (s.full ? `${crewOf(s).length}人の装備を計算機に入れる` : 'この装備を計算機に入れる') + '</button>'}${back ? '<button class="btn" data-gb="undo">入れる前の装備に戻す</button>' : ''}<button class="btn" data-gb="card">画像で保存・共有</button></div>${same ? `<p class="note">計算機に、${s.full ? `${crewOf(s).length}人の` : 'この'}装備と使う技が入っています。下の「数えなかった効果」は、計算機でもオフにしています。${s.full ? '味方の装備の効果も、発動できる分だけにしています。' : ''}</p>` : ''}
+      <div class="row">${same ? '<a class="btn on" href="#calc">計算機で見る</a>' : '<button class="btn on" data-gb="wear">' + (s.full ? `${crewOf(s).length}人の装備を計算機に入れる` : 'この装備を計算機に入れる') + '</button>'}${back ? '<button class="btn" data-gb="undo">入れる前の装備に戻す</button>' : ''}<button class="btn" data-gb="card">画像で保存・共有</button></div>${same ? `<p class="note">計算機に、${s.full ? `${crewOf(s).length}人の` : 'この'}装備と使う技が入っています。下の「数えなかった効果」は、計算機でもオフにしています。${s.full ? '味方の装備の効果も、発動できる分だけにしています。' : ''}${Object.keys(s.seq).length ? '<b>計算機は技の順番を見ないので、合計はここより大きくなることがあります。</b>' : ''}</p>` : ''}
       <div class="dts">${y.hits ? det('ult', `<span>必殺チャージ効率の目安</span><small>${name} ${rate0(y.eff)}</small>`, () => ults(s, y)) : ''}${det('cmp', '<span>計算機に入っている装備と比べる</span>', () => { const a = rated(s, b => b), t = rated(s, b => b.rev.id ? peak(b) : b); return `<ul class="cl2"><li><span>計算機に入っている${s.full ? `${crewOf(s).length}人の` : ''}装備</span><b>${fmt(a)}</b></li>${t > a * 1.0005 ? `<li><span>その追記だけを最大にした場合</span><b>${fmt(t)}</b></li>` : ''}<li><span>上の装備</span><b>${fmt(y.v)}（${a ? plus(y.v / Math.max(a, t) - 1) : '―'}）</b></li></ul><p class="note">何も変えていなければ、計算機にはおすすめ装備が入っています。発動できない効果を外して比べるので、計算機の表示とは値が違うことがあります。％は、${t > a * 1.0005 ? '追記を最大にそろえた場合との差' : '計算機の装備との差'}です。モーティヴの共感が、計算機と「凸の数」で違うときは、その分の差も入ります。</p>`; })}
-      ${det('off', `<span>数えなかった効果</span><small>${off.length}件</small>`, () => `<ul class="fxs off">${off.map(x => line(x.f, 0, miss(y, x) || (x.by === 0 ? '数えない設定' : x.w ? `足りない物：${esc(x.w)}` : ''))).join('') || '<li>なし</li>'}</ul>`)}
-      ${det('how', '<span>この計算の前提</span>', () => y.hits ? how(s, c) : `<ul class="how2"><li>このサイトの計算結果です。計算機に最初から入っているおすすめ装備とは別のものです。</li><li>装備セット16種（部位ごとに別のセットも含む）、啓示29種、追記、${esc(c.cl)}のモーティヴ、触媒の組み合わせを調べます。装備と啓示のレベル、レア度、研究段階は、計算機の設定のままです（最初の研究段階は、装備も啓示も最大の5です）。</li><li><b>見るのは技の回数だけで、順番と時間は見ません。</b>数えた効果は、使う技の全部に掛かるとみなします。効果が切れてから出す技があるときは、実際より大きくなります。</li><li><b>共振ダメージも入れて選びます。</b>回数は、使う技で溜まる量を、敵のゲージの大きさで割って出します。${name}が1人で溜めた場合の値です。同じ属性の味方が溜める分は入りません。パリィで溜まる分は、使う技に「パリィ」を入れたときだけ入ります（<a href="#rules-res">共振のしくみ</a>）。</li><li><b>味方の装備は探しません。</b>「味方」に出ている装備のまま計算します。最大にするのは${name}のダメージだけなので、味方の装備まで探すと、火力役の味方にも支援用の装備を付ける答えになるためです。</li><li>キャラ自身と味方の効果は、計算機の「発動中の効果」の設定を使います。</li><li>凸は、ダメージやステータスを上げる効果だけを計算に入れます。必殺技などのヒットが増える分と、ゲージが早く溜まる分は入りません。ローテーション例の回数は、凸を変えても同じです。</li><li>ローテーション例は、攻略サイトや動画をもとにした1周分です。根拠は、<a href="#calc-moves">計算機の「回数の根拠と注意」</a>にあります。</li><li>計算機の「何を変えると伸びるか」は、替える装備の効果がすべて発動した場合の比較です。ここの順位とは違うことがあります。</li></ul>`)}</div>`);
+      ${det('off', `<span>数えなかった効果</span><small>${off.length}件</small>`, () => `<ul class="fxs off">${off.map(x => line(x.f, 0, miss(y, x) || (x.by === 0 ? '数えない設定' : x.never ? x.wait || 'この順番では、どの技にも掛からない' : x.w ? `足りない物：${esc(x.w)}` : ''))).join('') || '<li>なし</li>'}</ul>`)}
+      ${det('how', '<span>この計算の前提</span>', () => y.hits ? how(s, c) : `<ul class="how2"><li>このサイトの計算結果です。計算機に最初から入っているおすすめ装備とは別のものです。</li><li>装備セット16種（部位ごとに別のセットも含む）、啓示29種、追記、${esc(c.cl)}のモーティヴ、触媒の組み合わせを調べます。装備と啓示のレベル、レア度、研究段階は、計算機の設定のままです（最初の研究段階は、装備も啓示も最大の5です）。</li>${Object.keys(s.seq).length ? seqd(s) : '<li><b>見るのは技の回数だけで、順番と時間は見ません。</b>数えた効果は、使う技の全部に掛かるとみなします。発動する前や、効果が切れてから出す技があるときは、実際より大きくなります。「使う技」の「自分で決める」で順番を決めると、発動する前の技には掛けずに計算します。</li>'}<li><b>共振ダメージも入れて選びます。</b>回数は、使う技で溜まる量を、敵のゲージの大きさで割って出します。${name}が1人で溜めた場合の値です。同じ属性の味方が溜める分は入りません。パリィで溜まる分は、使う技に「パリィ」を入れたときだけ入ります（<a href="#rules-res">共振のしくみ</a>）。</li><li><b>味方の装備は探しません。</b>「味方」に出ている装備のまま計算します。最大にするのは${name}のダメージだけなので、味方の装備まで探すと、火力役の味方にも支援用の装備を付ける答えになるためです。</li><li>キャラ自身と味方の効果は、計算機の「発動中の効果」の設定を使います。</li><li>凸は、ダメージやステータスを上げる効果だけを計算に入れます。必殺技などのヒットが増える分と、ゲージが早く溜まる分は入りません。ローテーション例の回数は、凸を変えても同じです。</li><li>ローテーション例は、攻略サイトや動画をもとにした1周分です。根拠は、<a href="#calc-moves">計算機の「回数の根拠と注意」</a>にあります。</li><li>計算機の「何を変えると伸びるか」は、替える装備の効果がすべて発動した場合の比較です。ここの順位とは違うことがあります。</li></ul>`)}</div>`);
   }
   /* 支援・回復役の、答えの上の説明。まとめて選ぶボタンもここに出す */
   function lead(s) {
@@ -221,7 +252,9 @@
   const seated = (s, id, al) => Object.fromEntries(s.b.allies.flatMap((a, i) => Object.entries(al[a.char === id ? s.id : a.char] || {}).map(([k, n]) => [`al${i}_${k}`, n])));
   /* 計算機と味方の枠に、全員の答えが入っているか */
   const fits = (s, y) => [s.real.b, ...s.real.team.filter(Boolean).map(p => p.b)].every(b => { const g = b.char === s.id ? y.b : shown.plan.gear[b.char], f = x => key([x.gear, x.rev, x.mot, x.cats.filter(Boolean)]); return g && f(b) === f(g); });
-  const how = (s, c) => `<ul class="how2"><li>このサイトの計算結果です。計算機に最初から入っているおすすめ装備とは別のものです。</li>${s.full ? `<li><b>${crewOf(s).length}人の装備を、1人ずつ順番に選び直し、だれも替わらなくなるまで続けます。</b>人の間で触媒、セット、啓示を入れ替えることも試します。全部の組み合わせは多すぎて調べきれないので、1〜2%高い組み合わせが残っていることがあります。</li><li><b>${custom(s) ? '「ダメージを出すキャラ」が' : '火力役も制圧役も'}、1周ずつ技を出したときの合計です。</b>時間の長さの違いは入りません。共振の回数は、それぞれが1人で溜めた場合の値です。</li>` : ''}<li>${custom(s) ? `<b>大きくするのは、「ダメージを出すキャラ」に選んだ${both(s.dealer)}です。</b>ほかの人のダメージは入れません。人数を増やすほど、味方を強くする装備は選ばれにくくなります。` : `<b>大きくするのは、${s.full ? '編成' : '味方'}の火力役と制圧役のダメージの合計です。</b>4人の合計にすると、支援役にも自分のダメージを上げる装備が付き、火力役のダメージが下がるためです。`}合計が同じになる物は、必殺チャージ効率、${s.full ? custom(s) ? '選んでいない人の本人' : '支援・回復役の本人' : nm(s.id)}のダメージの順で選びます。</li><li>装備の効果は、付けた人の技で発動でき、付けた人のステータスが条件に届くものだけを数えます。同じ効果は、2人が付けても1つ分です。2人分が重なるかは、実機で確かめていません。</li><li><b>回復量、シールド量、被ダメージは見ません。</b>生き残るための装備は、別に考えてください。</li><li><b>必殺チャージ効率を上げる効果は、低く出ます。</b>必殺技を早く撃てる分が入らないためです。「必殺チャージ効率の目安」と見比べてください。</li><li><b>見るのは技の回数だけで、順番と時間は見ません。</b>数えた効果は、${s.full ? '編成' : '味方'}の技の全部に掛かるとみなします。効果が切れてから出す技があるときは、実際より大きくなります。触媒には、20秒で切れるものがあります。</li><li>${s.full ? '選んでいないキャラ' : '味方'}の技は、それぞれの「ローテーション例」の1周分です。味方のレベル、スキルレベル、追記は、そのキャラを計算機で開いたときの設定を使います。</li><li>凸は、ダメージやステータスを上げる効果だけを計算に入れます。必殺技などのヒットが増える分と、ゲージが早く溜まる分は入りません。ローテーション例の回数は、凸を変えても同じです。</li><li>装備セット16種（部位ごとに別のセットも含む）、啓示29種、追記、${s.full ? 'そのキャラが使える' : `${esc(c.cl)}の`}モーティヴ、触媒の組み合わせを調べます。</li></ul>`;
+  /* 順番を決めたときの前提 */
+  const seqd = s => `<li><b>${s.team ? `${Object.keys(s.seq).map(nm).join('と')}の` : ''}技は、${s.told.length ? s.told.length < Object.keys(s.seq).length ? '決めた順番か、例の' : '例の' : '決めた'}順番で計算します。</b>戦闘開始から1回だけその順に出すとみなし、本人の装備の効果を、発動した後の技だけに掛けます。「発動すると」はその技から、「命中すると」は次の技から数えます。共振は、ゲージを溜めた技の時点のステータスで計算します。</li><li>効果が切れる時間は見ません。切れた後に出す技があるときは、実際より大きくなります。くり返して戦うときは、前の周の効果が残っている分、実際より小さくなることがあります。</li><li>キャラ自身の効果と、味方から受ける効果は、順番に関係なく、技の全部に掛かるとみなします。</li>`;
+  const how = (s, c) => `<ul class="how2"><li>このサイトの計算結果です。計算機に最初から入っているおすすめ装備とは別のものです。</li>${s.full ? `<li><b>${crewOf(s).length}人の装備を、1人ずつ順番に選び直し、だれも替わらなくなるまで続けます。</b>人の間で触媒、セット、啓示を入れ替えることも試します。全部の組み合わせは多すぎて調べきれないので、1〜2%高い組み合わせが残っていることがあります。</li><li><b>${custom(s) ? '「ダメージを出すキャラ」が' : '火力役も制圧役も'}、1周ずつ技を出したときの合計です。</b>時間の長さの違いは入りません。共振の回数は、それぞれが1人で溜めた場合の値です。</li>` : ''}<li>${custom(s) ? `<b>大きくするのは、「ダメージを出すキャラ」に選んだ${both(s.dealer)}です。</b>ほかの人のダメージは入れません。人数を増やすほど、味方を強くする装備は選ばれにくくなります。` : `<b>大きくするのは、${s.full ? '編成' : '味方'}の火力役と制圧役のダメージの合計です。</b>4人の合計にすると、支援役にも自分のダメージを上げる装備が付き、火力役のダメージが下がるためです。`}合計が同じになる物は、必殺チャージ効率、${s.full ? custom(s) ? '選んでいない人の本人' : '支援・回復役の本人' : nm(s.id)}のダメージの順で選びます。</li><li>装備の効果は、付けた人の技で発動でき、付けた人のステータスが条件に届くものだけを数えます。同じ効果は、2人が付けても1つ分です。2人分が重なるかは、実機で確かめていません。</li><li><b>回復量、シールド量、被ダメージは見ません。</b>生き残るための装備は、別に考えてください。</li><li><b>必殺チャージ効率を上げる効果は、低く出ます。</b>必殺技を早く撃てる分が入らないためです。「必殺チャージ効率の目安」と見比べてください。</li>${Object.keys(s.seq).length ? seqd(s) : ''}<li><b>${Object.keys(s.seq).length ? 'ほかの人の技と、味方に付く効果は、回数だけを見ます。</b>' : '見るのは技の回数だけで、順番と時間は見ません。</b>'}数えた効果は、${s.full ? '編成' : '味方'}の技の全部に掛かるとみなします。発動する前や、効果が切れてから出す技があるときは、実際より大きくなります。触媒には、20秒で切れるものがあります。</li><li>${s.full ? '選んでいないキャラ' : '味方'}の技は、それぞれの「ローテーション例」の1周分です。味方のレベル、スキルレベル、追記は、そのキャラを計算機で開いたときの設定を使います。</li><li>凸は、ダメージやステータスを上げる効果だけを計算に入れます。必殺技などのヒットが増える分と、ゲージが早く溜まる分は入りません。ローテーション例の回数は、凸を変えても同じです。</li><li>装備セット16種（部位ごとに別のセットも含む）、啓示29種、追記、${s.full ? 'そのキャラが使える' : `${esc(c.cl)}の`}モーティヴ、触媒の組み合わせを調べます。</li></ul>`;
   /* 画面下の帯（スマホ）。答えが見えていれば、上へ戻るボタンにする */
   let seen = false;
   const bar = (s, y, wait) => put($('g-bar'), `<div><span>${wait ? `計算しています… ${Math.round(at * 100)}%` : s.full ? `${crewOf(s).length}人の最適装備` : `${esc(E.shortName(E.CM.get(s.id)))}の最適装備`}</span><b>${y ? s.full ? fmt(y.v) : esc(nameOf.suit(y)) : '―'}</b></div><button data-gj="${seen ? 'g-in' : 'g-out'}"${seen || wait ? '' : ' class="on"'}>${seen ? '条件を変える' : '結果を見る'}</button>`);
@@ -237,12 +270,13 @@
   function pin(id, k, v) { const p = { ...o.pin[id] }; if (v === undefined) delete p[k]; else p[k] = v; if (Object.keys(p).length) o.pin[id] = p; else delete o.pin[id]; open.delete(`alt-${k}`); hold = k; save(); draw(); to($(`g-${k}`)); }
   /* キャラを替える。まとめて選んだ後なら、いままでのキャラの答えも味方の枠に入れて、同じ編成の答えを続けて見られるようにする */
   function swap(s, id) {
-    if (s.full) { if (some(s.raw) && flat(s.raw) !== flat(turn1(s.id))) moves[s.id] = s.raw; else delete moves[s.id]; A.take(id); if (moves[id]) A.combine(moves[id]); return; } /* 自分で決めた回数を引き継ぐ */
+    mark = -1; if (s.rows) { o.seq[s.id].l = s.rows; save(); }
+    if (s.full) { if (some(s.raw) && flat(s.raw) !== flat(turn1(s.id))) moves[s.id] = s.raw; else delete moves[s.id]; A.take(id); if (moves[id] && !ordered(id)) A.combine(moves[id]); return; } /* 自分で決めた回数を引き継ぐ */
     const y = s.team && !job && duo && duo.to === key(s.b.allies) && s.b.allies.some(a => a.char === id) && helper(id) && shown && shown.cur.best; duo = null; A.take(id); if (!y) return;
     const n = now(), b = y.b; A.rearm(n.b.allies.map(a => a.char === s.id ? { ...a, suit: y.suit, rev: b.rev.id, mot: b.mot.id, ref: b.mot.ref, cats: b.cats } : a)); duo = { was: null, to: key(A.setup().b.allies) }; draw();
   }
   root.addEventListener('change', e => {
-    const t = e.target, d = t.dataset; if (d.ge) return A.edit(d.ge, t.value, t); if (d.gh) { const s = now(); return deal(crewOf(s), t.checked ? [...s.dealer, d.gh] : s.dealer.filter(i => i !== d.gh)); }
+    const t = e.target, d = t.dataset; if (d.gz) { o.line = t.checked ? '1' : '0'; save(); return draw(); } if (d.gq) { const s = now(), q = o.seq[s.id]; mark = -1; if (t.checked) return lay(s, q && q.l.length ? fit(s.id, q.l, s.combo) : first(s.id, s.combo)); own = s.id; q.on = 0; q.l = s.rows; save(); return A.combine(s.combo); } if (d.ge) return A.edit(d.ge, t.value, t); if (d.gh) { const s = now(); return deal(crewOf(s), t.checked ? [...s.dealer, d.gh] : s.dealer.filter(i => i !== d.gh)); }
     if (d.go) o[d.go] = t.value; else if (d.gf) { if (t.value === '') delete o.fx[d.gf]; else o.fx[d.gf] = +t.value; } else return; save(); draw();
   });
   root.addEventListener('toggle', e => { const d = e.target.dataset; if (!d || !d.gk || open.has(d.gk) === e.target.open) return; open[e.target.open ? 'add' : 'delete'](d.gk); draw(); }, true);
@@ -254,7 +288,12 @@
     else if (d.gp) A.openPick(d.gp === 'main' ? 'main' : +d.gp);
     else if (d.mall) A.mall(d.mall);
     else if (d.tool) A.tool(d.tool);
-    else if (d.gr) { if (+d.gr === s.ex) return; if (s.ex < 0 && some(s.combo)) mine[s.id] = s.combo; own = ''; A.combine(s.l[d.gr].k); }
+    else if (d.gr) { if (+d.gr === s.ex) return; if (s.ex < 0 && some(s.combo)) mine[s.id] = s.combo; if (s.rows) { o.seq[s.id] = { on: 2, l: s.rows }; save(); } mark = -1; own = ''; A.combine(s.l[d.gr].k); }
+    else if (d.gn) { mark = +d.gn === mark ? -1 : +d.gn; draw(); }
+    else if (d.gl && s.rows[mark]) { const l = s.rows.map((x, i) => [x[0], x[1], i === mark]), n = +d.gl, x = l[mark]; if (!n) x[1]--; else { l[mark] = l[mark + n]; l[mark + n] = x; } lay(s, l); const e = root.querySelector('.ods [aria-pressed=true]'); if (e) to(e); }
+    else if (s.rows && (d.ga || d.gd)) {
+      const l = s.rows.map((x, i) => [x[0], x[1], i === mark]), i = d.ga || d.gd, x = l[mark]; if (d.ga) { if (x) { x[2] = false; l.splice(mark + 1, 0, [i, 1, true]); } else l.push([i, 1]); } else { const j = x && x[0] === i ? mark : l.findLastIndex(y => y[0] === i); if (j < 0) return; l[j][1]--; } lay(s, l);
+    }
     else if (d.ga || d.gd) { const i = d.ga || d.gd, k = { ...s.combo }, n = (k[i] || 0) + (d.ga ? 1 : -1); if (n > 0) k[i] = n; else delete k[i]; own = s.id; A.combine(some(k) ? k : {}); }
     else if (d.gs === 'undo') { const l = past.was; past = null; A.rearm(l); }
     else if (d.gs) reset(s, d.gs === 'all' ? undefined : +d.gs);
@@ -262,12 +301,12 @@
     else if (d.gv) { const v = d.id, best = shown.list[d.gv][0]; pin(s.id, d.gv, String(best[d.gv]) === v && !(d.gv in shown.p) ? undefined : v); }
     else if (d.gx) pin(s.id, d.gx);
     else if (d.gm) { open[open.has('all-' + d.gm) ? 'delete' : 'add']('all-' + d.gm); draw(); }
-    else if (d.gb === 'own') { if (s.ex < 0) return; own = s.id; A.combine(mine[s.id] || s.combo); }
+    else if (d.gb === 'own') { if (s.ex < 0) return; if (s.line && !o.seq[s.id]) { const k = mine[s.id] || s.combo; return lay({ ...s, combo: k }, fit(s.id, s.line, k)); } /* 例の順番で見ていたときは、その並びから始める */ own = s.id; if (o.seq[s.id] && o.seq[s.id].on === 2) { o.seq[s.id].on = 1; save(); } A.combine(mine[s.id] || (ordered(s.id) ? count(o.seq[s.id].l) : s.combo)); }
     else if (d.gw) { if ((d.gw === 'all') !== !!s.full) { o.who = d.gw; duo = null; if (d.gw === 'all' && !s.dealer.length) deal(crewOf(s), [s.id]); else { save(); draw(); } } }
     else if (d.gt) { if ((d.gt === 'team') !== !!s.team) { o.aim = d.gt; save(); draw(); } }
     else if (d.gb === 'duo') { together(s); draw(); }
     else if (d.gb === 'unduo') { const l = duo.was; duo = null; A.rearm(l); }
-    else if (d.gb === 'zero') { own = s.id; A.combine({}); }
+    else if (d.gb === 'zero') { if (s.rows) return lay(s, []); own = s.id; A.combine({}); }
     else if (d.gb === 'card') window.SPCARD.open('gear'); /* card.js */
     else if (d.gb === 'role') deal(crewOf(s), byRole(crewOf(s)));
     else if (d.gb === 'auto') { o.fx = {}; save(); draw(); }
@@ -277,9 +316,51 @@
     else if (d.gb === 'wear') { const y = shown.cur.best; undo = { id: s.id, was: pickOf(s.b), combo: s.raw, to: wearOf(y.b) }; if (flat(s.raw) !== flat(s.combo)) A.combine(s.combo); A.equip(pickOf(y.b)); }
     else if (d.gb === 'undo') { const u = undo; undo = null; A.equip(u.was); if (flat(u.combo) !== flat(s.raw)) A.combine(u.combo); }
   });
+  /* ---- 技をつまんで動かす ---- マウスはそのまま、指は長押し（0.3秒）してから。長押しの前に動いた指は、画面を送る操作とみなして手を出さない。
+     つまんだ技の写し（up）と、入る所の線（bar）は body に置く。計算の途中の描き直し（put）で消えないようにするため。並びを書き換えるのは、離したときだけ。
+     grab＝{ b 押した技のボタン, i その番号, x・y いまの位置, x0・y0 押した位置, touch 指か, on つまんでいるか, k 入る所（k 番目の技の前。0から）, key つまんだときの並び, was つまむ前に選んでいた技 } */
+  let skip = false; /* マウスのドラッグのすぐ後（途中でやめたときも）に届く click を捨てる */
+  function grip(t, x, y, touch) { letgo(); const b = t.closest('.ods [data-gn]'); if (b) grab = { b, i: +b.dataset.gn, x, y, x0: x, y0: y, touch, timer: touch ? setTimeout(lift, 300) : 0 }; }
+  function lift() {
+    const g = grab, s = now(), r = g.b.getBoundingClientRect(); if (!s.rows || !s.rows[g.i] || s.rows.length < 2) return letgo();
+    Object.assign(g, { on: true, k: g.i, key: key(s.rows), was: mark, dx: g.x0 - r.left, dy: g.touch ? r.height + 16 : -14 }); mark = g.i; draw(); /* 入る所の線が隠れないように、写しは、指なら上、マウスなら下へずらす */
+    g.up = document.createElement('div'); g.up.className = 'ods odg'; g.up.innerHTML = '<ol><li></li></ol>'; const c = g.b.cloneNode(true); c.removeAttribute('data-gn'); g.up.querySelector('li').append(c);
+    g.bar = document.createElement('div'); g.bar.className = 'odb'; for (const e of [g.up, g.bar]) { e.setAttribute('aria-hidden', 'true'); document.body.append(e); } carry();
+  }
+  /* 入る所 [番号, 線の左, 上, 幅, 高さ]。r＝技の枠。いちばん近い段を選び、段に1つだけなら上半分・下半分で、2つ以上なら左右で決める */
+  function spot(r, x, y) {
+    const far = a => Math.max(a.top - y, y - a.bottom, 0), j = r.reduce((m, a, i) => far(a) < far(r[m]) ? i : m, 0), a = r[j], row = r.map((_, i) => i).filter(i => Math.abs(r[i].top - a.top) < 3), z = row[row.length - 1];
+    if (row.length < 2) return y < (a.top + a.bottom) / 2 ? [j, a.left, a.top - 5, a.width, 4] : [j + 1, a.left, a.bottom + 1, a.width, 4];
+    const n = row.find(i => x < (r[i].left + r[i].right) / 2); return n === undefined ? [z + 1, r[z].right + 1, a.top, 4, a.height] : [n, r[n].left - 5, a.top, 4, a.height];
+  }
+  /* つまんでいる間、1コマごと：端に近ければ画面を送り、写しと線を置く */
+  function carry(t) {
+    const g = grab, box = root.querySelector('.ods ol'); if (!g || !g.on) return; if (!box) return letgo();
+    const b = box.getBoundingClientRect(), top = Math.max(0, document.querySelector('nav.top').getBoundingClientRect().bottom), low = Math.min(innerHeight, root.querySelector('.ods .mv').getBoundingClientRect().top), near = 56, u = top + near - g.y, d = g.y - low + near, dt = t && g.t ? Math.min(t - g.t, 50) : 0; g.t = t;
+    const v = u > 0 && b.top < top + 8 ? -Math.min(u, near) : d > 0 && b.bottom > low - 8 ? Math.min(d, near) : 0; g.rest = (g.rest || 0) + v * dt / 80; const px = Math.trunc(g.rest); if (!v) g.rest = 0; else if (px) { g.rest -= px; scrollBy({ top: px, behavior: 'instant' }); }
+    const [k, x, y, w, h] = spot([...box.querySelectorAll('[data-gn]')].map(e => e.getBoundingClientRect()), g.x, g.y), same = k === g.i || k === g.i + 1; g.k = same ? g.i : k;
+    g.up.style.transform = `translate(${Math.max(4, Math.min(innerWidth - g.up.offsetWidth - 4, g.x - g.dx))}px,${g.y - g.dy}px)`; g.up.querySelector('i').textContent = same ? g.i + 1 : k > g.i ? k : k + 1;
+    g.bar.hidden = same || y < top || y + h > low; Object.assign(g.bar.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` }); requestAnimationFrame(carry);
+  }
+  /* 離す。ok でなければ、並びも選んでいた技も元のまま */
+  function letgo(ok) {
+    const g = grab; grab = null; if (!g) return; clearTimeout(g.timer); if (!g.on) return; skip = !g.touch; g.up.remove(); g.bar.remove(); const s = now();
+    if (!ok || !s.rows || key(s.rows) !== g.key) { mark = ok ? -1 : g.was; return draw(); } if (g.k === g.i) return draw();
+    const l = s.rows.map((x, i) => [x[0], x[1], i === g.i]), [x] = l.splice(g.i, 1); l.splice(g.k > g.i ? g.k - 1 : g.k, 0, x); lay(s, l);
+  }
+  const moved = (x, y) => Object.assign(grab, { x, y }) && Math.hypot(x - grab.x0, y - grab.y0), pad = $('g-in');
+  pad.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && !e.button) grip(e.target, e.clientX, e.clientY, false); });
+  addEventListener('pointermove', e => { const g = grab; if (!g || g.touch || e.pointerType !== 'mouse') return; if (!(e.buttons & 1)) return letgo(); if (moved(e.clientX, e.clientY) > 5 && !g.on) { lift(); try { g.b.setPointerCapture(e.pointerId); } catch (x) { /* 枠の外へ出ると追えないだけ */ } } });
+  addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') return; if (grab && !grab.touch) letgo(true); if (skip) setTimeout(() => { skip = false; }); });
+  addEventListener('pointerdown', () => { skip = false; }, true); addEventListener('click', e => { if (skip) { skip = false; e.stopPropagation(); e.preventDefault(); } }, true);
+  pad.addEventListener('touchstart', e => { if (e.touches.length > 1) return letgo(); const t = e.touches[0]; grip(e.target, t.clientX, t.clientY, true); }, { passive: true });
+  pad.addEventListener('touchmove', e => { const g = grab, t = e.touches[0]; if (!g || !g.touch) return; const n = moved(t.clientX, t.clientY); if (g.on) { if (e.cancelable) e.preventDefault(); } else if (n > 10) letgo(); }, { passive: false }); /* つまんでいる間だけ、画面の送りを止める */
+  pad.addEventListener('touchend', e => { const g = grab; if (!g || !g.touch) return; if (g.on) e.preventDefault(); letgo(true); });
+  pad.addEventListener('touchcancel', () => letgo()); pad.addEventListener('contextmenu', e => { if (grab) e.preventDefault(); });
+  addEventListener('pointercancel', e => { if (grab && !grab.touch) letgo(); }); addEventListener('keydown', e => { if (e.key === 'Escape') letgo(); }); for (const k of ['blur', 'hashchange']) addEventListener(k, () => letgo());
   /* リセット（app.js の tool）用。memo＝このページの条件と、技の回数・装備の控え、renew＝それを入れ替える（なければ最初の状態にする）。描き直しは app.js の render から来る */
   const memo = () => ({ o, own, mine, moves, past, undo });
-  function renew(m = { o: START(), own: '', mine: {}, moves: {}, past: null, undo: null }) { ({ o, own, mine, past, undo } = m); for (const k in moves) delete moves[k]; Object.assign(moves, m.moves); duo = null; pass++; hold = ''; save(); }
+  function renew(m = { o: START(), own: '', mine: {}, moves: {}, past: null, undo: null }) { ({ o, own, mine, past, undo } = m); mark = -1; for (const k in moves) delete moves[k]; Object.assign(moves, m.moves); duo = null; pass++; hold = ''; save(); }
   window.SPFIND = { get busy() { return !!job; }, get shown() { return shown; }, get opt() { return o; }, get duo() { return duo; }, now, memo, renew }; /* memo・renew のほかは、card.js とテスト用 */
   addEventListener('sp-draw', draw); addEventListener('hashchange', draw); draw();
 })();

@@ -4,10 +4,12 @@
      combo  { 技のID: 回数 }。'@res' があれば共振の回数（手入力）、なければ溜まる量から自動
      opt    mot 'mix'（★5は共感1、★4以下は共感5。初期値）か 'min'（全部共感1）か 'max'（全部共感5）か 'keep'（いまのモーティヴのまま）
             cat 'find'（初期値）か 'keep'　ult 必殺チャージ効率の下限（1.4 なら140%。0は指定なし）　foe パリィと回避を、条件の回数だけ成功させるか
-            fx { 効果の名前（keyOf）: 1（いつも最大まで数える）か 0（数えない）}　lim 候補を { suit rev mot ench cat: 番号の配列 } に絞る（画面で選んだ物の固定と、テストに使う。suit の '' は、部位ごとに別のセット）
+            seq { キャラの番号: [技のID, …] } 技を出す順番（回数は combo と同じにする。合わなければ使わない）　fx { 効果の名前（keyOf）: 1（いつも最大まで数える）か 0（数えない）}　lim 候補を { suit rev mot ench cat: 番号の配列 } に絞る（画面で選んだ物の固定と、テストに使う。suit の '' は、部位ごとに別のセット）
    結果 { best 1位, suit rev mot 項目ごとの順位（それを使うときの最良の組み合わせ）, now いまの設定, top いまの設定で追記だけを最大にした物, calls 計算した回数 }。1件は { v 合計, b 計算機の設定, R 計算の結果, suit rev mot, fx }
 
-   効果の数え方：装備の効果は、コンボの技で発動できるものだけを数える（update.js の WHEN）。溜まる数は、コンボの中で溜まる数まで。順番と続く時間は見ない。
+   効果の数え方：装備の効果は、コンボの技で発動できるものだけを数える（update.js の WHEN）。溜まる数は、コンボの中で溜まる数まで。続く時間は見ない。
+   順番：opt.seq がなければ、数えた効果を、技の全部に掛ける。あれば、戦闘開始から1回だけその順に出すとみなし、技ごとに、それまでに発動した分だけを掛ける（ordered）。「発動すると」はその技から、「命中すると」は次の技から（docs/PLAN.md の「段階3で決めたこと」と同じ規則）。共振は、溜めた技の時点の能力で、溜めた量の割合で足す。
+   　　　探すときは、効果ごとに、掛かる技のダメージの重みで平均した数（means）を使い、上位を ordered で計算し直す。キャラ自身と味方の効果、味方へ配る効果は、順番を見ない。
    キャラ自身と味方の効果は、計算機の「発動中の効果」の設定のまま（どの装備でも同じなので、順位にはほとんど影響しない）。
    探し方：engine.js と同じ式を、同じ形のヒットごとにまとめた速い計算 value() で、セット×啓示×モーティヴの全部について、追記4枠と触媒の組み合わせを交互に選び直す。上位は、追記×触媒の全部の組み合わせを調べ、最後に engine.js で計算し直して順位を決める。
    支援・回復役：opt.team に味方の設定とコンボを渡すと、本人ではなく、攻撃役（火力・制圧の味方）のダメージの合計で選ぶ（crew）。攻撃役は、opt.aim（キャラの番号の配列）で、役割と関係なく決められる。同点なら、必殺チャージ効率が必要量に届く物、本人のダメージが大きい物の順。
@@ -24,16 +26,32 @@
   const total = (R, combo) => R.moves.reduce((a, y) => a + y.exp * (combo[y.m.id] || 0), 0) + R.res.exp * reso(R, combo);
 
   /* ---- コンボの中身を、発動条件の判定（WHEN）が見る形にする ---- */
+  const seqOf = (b, combo, opt) => { const l = opt.seq && opt.seq[b.char]; if (!l || !l.length) return null; const n = tally(l); return [...new Set([...Object.keys(n), ...Object.keys(combo)])].every(i => i === '@res' || (n[i] || 0) === (combo[i] || 0)) ? l : null; }, tally = l => l.reduce((o, i) => { o[i] = (o[i] || 0) + 1; return o; }, {});
+  const real = m => !TAG.add.has(m.id) && !TAG.sub.has(m.id), KIND = { shield: m => TAG.shield.has(m.id) }; /* real＝発動の回数に数える技 */
   function facts(b, combo, opt = {}) {
-    const mv = E.CM.get(b.char).mv.filter(m => combo[m.id] > 0).map(m => ({ m, k: combo[m.id], n: m.h.reduce((a, h) => a + h[2], 0) })), sum = (f, g) => mv.reduce((a, x) => a + (f(x.m) ? g(x) : 0), 0);
-    const tag = k => sum(m => TAG[k].has(m.id), x => x.k), mates = b.allies.map(a => a.char).filter(Boolean), kit = new Set([...b.cats, ...b.allies.flatMap(a => a.cats || [])]), dash = tag('dash') + tag('dodge');
-    const base = E.calc(b);
-    return {
-      cast: ty => sum(m => m.t === ty && !TAG.add.has(m.id) && !TAG.sub.has(m.id), x => x.k), castIf: f => sum(m => !TAG.add.has(m.id) && f(m), x => x.k), hitIf: f => mv.reduce((a, x) => a + x.m.h.reduce((s, h) => s + (f(x.m, h[0]) ? h[2] : 0), 0) * x.k, 0),
-      hit: ty => sum(m => !ty || m.t === ty, x => x.n * x.k), foe: k => opt.foe ? Infinity : k === 'parry' ? Math.max(combo.parry || 0, tag(k) - (combo.parry || 0)) : tag(k), /* パリィ1回に「パリィ」と「パリィ反撃」の両方が入るので、足さずに多いほうを数える */ taken: tag('taken'), dash: opt.foe ? Infinity : Math.max(1, dash), /* 回避の動作は、いつでもできるので1回は数える */
-      heal: tag('heal'), shield: tag('shield'), mate: k => mates.filter(id => MATE[k].includes(id)).length, stam: opt.foe ? Infinity : Math.max(1, dash + Object.entries(STAM).reduce((a, [id, n]) => a + (combo[id] || 0) * n, 0)),
-      force: opt.fx || {}, res: reso(base, combo), el: E.CM.get(b.char).el, S: base.S, suit: E.suitOf(b), has: k => kit.has(k) ? 1 : 0,
-    };
+    const list = E.CM.get(b.char).mv, mates = b.allies.map(a => a.char).filter(Boolean), kit = new Set([...b.cats, ...b.allies.flatMap(a => a.cats || [])]), base = E.calc(b), hand = combo['@res'], seq = seqOf(b, combo, opt), by = new Map(list.map(m => [m.id, m])), all = charge(base, combo);
+    const same = { mate: k => mates.filter(id => MATE[k].includes(id)).length, force: opt.fx || {}, el: E.CM.get(b.char).el, S: base.S, suit: E.suitOf(b), has: k => kit.has(k) ? 1 : 0 };
+    /* cast 出した技の回数、past 当たり終えた技の回数。順番があるときは、seq の from〜to 番目。end＝to 番目の技も当たり終えている */
+    function view(cast, past, from, to, end) {
+      const of = k => list.filter(m => k[m.id] > 0).map(m => ({ m, k: k[m.id], n: m.h.reduce((a, h) => a + h[2], 0) })), mv = of(cast), old = past === cast ? mv : of(past), sum = (l, f, g) => l.reduce((a, x) => a + (f(x.m) ? g(x) : 0), 0);
+      const tag = k => sum(mv, m => TAG[k].has(m.id), x => x.k), dash = tag('dash') + tag('dodge'), casts = (l, ty) => sum(l, m => m.t === ty && real(m), x => x.k), cut = (a, z, done) => view(tally(seq.slice(a, z + 1)), tally(seq.slice(a, done ? z + 1 : z)), a, z, done);
+      const c = {
+        ...same, cast: ty => casts(mv, ty), done: ty => casts(old, ty), castIf: f => sum(mv, m => !TAG.add.has(m.id) && f(m), x => x.k), hitIf: f => old.reduce((a, x) => a + x.m.h.reduce((s, h) => s + (f(x.m, h[0]) ? h[2] : 0), 0) * x.k, 0),
+        hit: ty => sum(old, m => !ty || m.t === ty, x => x.n * x.k), foe: k => opt.foe ? Infinity : k === 'parry' ? Math.max(cast.parry || 0, tag(k) - (cast.parry || 0)) : tag(k), /* パリィ1回に「パリィ」と「パリィ反撃」の両方が入るので、足さずに多いほうを数える */ taken: tag('taken'), dash: opt.foe ? Infinity : Math.max(1, dash), /* 回避の動作は、いつでもできるので1回は数える */
+        heal: tag('heal'), shield: tag('shield'), stam: opt.foe ? Infinity : Math.max(1, dash + Object.entries(STAM).reduce((a, [id, n]) => a + (cast[id] || 0) * n, 0)), res: past === combo || hand === undefined ? reso(base, past) : all ? hand * charge(base, past) / all : 0,
+      };
+      /* mid＝順番どおりに出している途中、wheel＝種類ごとに1回ずつ使い切る効果（夜明方）を、いまの技が使うか。奇襲を出すたびに1回ずつに戻り、追加ヒットと構えている間の弾は、元の技と同じ扱い。出し終えたとき（end）は、どれかの技が使ったか */
+      c.mid = !!seq && !end; c.wheel = (...l) => { if (!seq) return 1; let have = new Set(l), now = 0, any = 0; for (let i = from; i <= to; i++) { const m = by.get(seq[i]); if (real(m)) { if (m.t === 'chain') have = new Set(l); now = have.delete(m.t) ? 1 : 0; if (!have.size) have = new Set(l); } any ||= now; } return end ? any : now; };
+      /* after(種類)＝その種類を初めて出した所から後だけを数える、at(種類)＝最後にその種類を出した時点まで。順番がなければ、どちらも全体 */
+      const find = ty => KIND[ty] || (m => m.t === ty && real(m)); c.after = c.at = () => c;
+      if (seq) { c.after = ty => { for (let i = from; i <= to; i++) if (find(ty)(by.get(seq[i]))) return cut(i, to, end); return c; }; c.at = ty => { for (let i = to; i >= from; i--) if (find(ty)(by.get(seq[i]))) return cut(from, i); return c; }; }
+      return c;
+    }
+    const c = view(combo, combo, 0, seq ? seq.length - 1 : 0, 1); if (!seq) return c;
+    let past = {}; c.steps = seq.map((id, i) => { const cast = { ...past, [id]: (past[id] || 0) + 1 }, x = view(cast, past, 0, i); past = cast; return x; }); c.seq = seq;
+    /* 技ごとの重み（いまの装備での1回分のダメージ）。t 直接攻撃、r その技が溜めた分の共振 */
+    const num = new Map(base.moves.map(y => [y.m.id, y])); c.load = seq.map(id => { const y = num.get(id); return { m: by.get(id), t: y ? y.exp : 0, r: y && all ? base.res.exp * y.gain / all * reso(base, combo) : 0 }; });
+    return c;
   }
   /* モーティヴの自動変換の効果：元の発動条件（x）から数える */
   const MISS = { battle: '', shield: '本人がシールドを付ける技', heal: '本人が回復する技', parry: 'パリィの成功', dodge: '回避の成功', resonance: '共振1回分のゲージ', taken: '攻撃を受けること', kill: '敵を倒すこと', stamina: 'スタミナの消費' };
@@ -56,20 +74,49 @@
   const GEAR = /^(my_|cat_)/, isGear = f => GEAR.test(f.id);
   /* 同じ全体効果を味方も持っているときの、味方の分のスタック数。計算機では1回だけ数え、本人の分が残る（engine.js の effects） */
   const mateFx = b => { const o = new Map(); E.effects({ ...b, mot: { id: '', ref: 1 }, gear: b.gear.map(() => ({ suit: '' })), rev: { id: '', add: [] }, cats: [] }).forEach(f => f.key && f.ally && o.set(f.key, E.stackOf(b, f))); return o; };
-  /* その設定の装備の効果を、コンボで発動できる数にそろえた「発動中の効果」。計算機の fx と同じ形。notes は画面用の内訳 */
+  /* 設定 b の装備の効果を数える。read(c, S) は、コンボの中身 c と最終ステータス S での数 { fx 計算機の「発動中の効果」と同じ形, notes 画面用の内訳 }、all は全部の効果、fx は装備以外の分 */
+  function reader(b) {
+    const kit = new Set([...b.cats, ...b.allies.flatMap(a => a.cats || [])]), has = k => kit.has(k) ? 1 : 0, suit = E.suitOf(b), mate = mateFx(b), fx0 = Object.fromEntries(Object.entries(b.fx || {}).filter(([k]) => !GEAR.test(k))), all = E.effects(b), mine = all.filter(isGear);
+    return { all, fx: fx0, read(c0, S) {
+      const c = { ...c0, suit, has, S }, fx = { ...fx0 }, notes = [];
+      for (const f of mine) { const j = judge(f, c), a = mate.get(f.key) || 0; let n = Math.max(j.n, a); if (j.need && !(S[j.need[0]] >= j.need[1] - 1e-9)) n = a; if (!f.fixed && n !== (f.off ? 0 : f.def ?? f.m)) fx[f.id] = n; notes.push({ f, n, w: j.w, by: j.by, say: j.say, wait: j.wait, each: j.each, mate: a > j.n }); }
+      return { fx, notes };
+    } };
+  }
+  /* その設定の装備の効果を、コンボで発動できる数にそろえた「発動中の効果」。順番があるときは、全部出し終えたときの数 */
   function settle(b, combo, opt, c0) {
-    const c = { ...(c0 || facts(b, combo, opt)), suit: E.suitOf(b) }, kit = new Set([...b.cats, ...b.allies.flatMap(a => a.cats || [])]), mate = mateFx(b), fx = Object.fromEntries(Object.entries(b.fx || {}).filter(([k]) => !GEAR.test(k))), all = E.effects({ ...b, fx }).filter(isGear); c.has = k => kit.has(k) ? 1 : 0;
-    const run = S => { c.S = S; const notes = []; for (const f of all) { const j = judge(f, c), a = mate.get(f.key) || 0; let n = Math.max(j.n, a); if (j.need && !(S[j.need[0]] >= j.need[1] - 1e-9)) n = a; if (!f.fixed) { fx[f.id] = n; if (n === (f.off ? 0 : f.def ?? f.m)) delete fx[f.id]; } notes.push({ f, n, w: j.w, by: j.by, say: j.say, mate: a > j.n }); } return notes; };
-    let S = E.build({ ...b, fx }).S, notes = run(S); S = E.build({ ...b, fx }).S; notes = run(S); /* 最終ステータスで決まる数があるので、2回通す */
-    return { fx, notes };
+    const c = c0 || facts(b, combo, opt), r = reader(b); let S = E.build({ ...b, fx: r.fx }, r.all).S; S = E.build({ ...b, fx: r.read(c, S).fx }, r.all).S; return r.read(c, S); /* 最終ステータスで決まる数があるので、2回通す */
   }
   /* 候補の効果の一覧（「数える・数えない」を選ぶ欄に出す）。属性違いと、味方だけに掛かる効果と、いつも有効な効果は除く */
   function list(b, combo, opt) {
     const c = facts(b, combo, opt), bare = { ...b, mot: { id: '', ref: 1 }, gear: b.gear.map(() => ({ suit: '' })), rev: { id: '', add: [] }, cats: [] }, cl = E.CM.get(b.char).cl;
-    const see = (o, pre, x = {}) => E.effects({ ...bare, ...o }).filter(f => f.id.startsWith(pre) && !f.ally && !f.mis && !f.fixed && !f.count && f.s !== 'allies').map(f => ({ f, key: keyOf(f), ...judge(f, { ...c, ...x }) }));
+    const see = (o, pre, x = {}) => E.effects({ ...bare, ...o }).filter(f => f.id.startsWith(pre) && !f.ally && !f.mis && !f.fixed && !f.count && f.s !== 'allies').map(f => ({ f, key: keyOf(f), ...judge(f, { ...c, ...x }) })).map(j => c.steps && j.wait && !opt.team ? { ...j, n: 0 } : j);
     return [['suit', SP.suits.map(s => [s.n, see({ gear: b.gear.map(() => ({ suit: s.id, lv: 70, ra: 5, ref: 0 })) }, 'my_s', { suit: s.id })])], ['rev', SP.rev.map(r => [r.n, see({ rev: { id: r.a, add: [] } }, 'my_r', { suit: '2' })])], ['mot', SP.mot.filter(m => m.cl === cl).map(m => [m.n, see({ mot: { id: m.id, ref: 1 } }, 'my_m')])], ['cat', E.CAT.map(x => [x[1], see({ cats: [x[0]] }, 'cat_', { has: k => k === x[0] || c.has(k) ? 1 : 0 })])]].map(([k, l]) => [k, l.filter(x => x[1].length)]);
   }
-  const score = (b, combo, opt, c) => { const s = settle(b, combo, opt, c), x = { ...b, fx: s.fx }, R = E.calc(x); return { v: total(R, combo), b: x, R, fx: s.fx, notes: s.notes }; };
+  const score = (b, combo, opt, c = facts(b, combo, opt)) => { if (c.steps) return ordered(b, combo, opt, c); const s = settle(b, combo, opt, c), x = { ...b, fx: s.fx }, R = E.calc(x); return { v: total(R, combo), b: x, R, fx: s.fx, notes: s.notes }; };
+  /* 順番どおりに1回だけ出したときの合計。v のほかに、rn 共振の回数、rs 共振の合計、steps 技ごとの [ダメージ, 掛かっていた効果の数] を返す。
+     notes の n は技に掛かった数の最大、from は、初めて掛かる技が何番目か（0から）、uses は、掛かった技の回数。どの技にも掛からなければ n は0で、never が付く。味方のダメージで選ぶとき（opt.crew）の、味方にも掛かる効果は、出し終えたときの数のまま */
+  function ordered(b, combo, opt, c) {
+    const r = reader(b), e = E.enemyOf(b), S0 = E.build({ ...b, fx: r.fx }, r.all).S, seen = new Map(), hand = combo['@res'], ice = b.char === '1008' && b.passive ? 2 : 0, last = settle(b, combo, opt, c), top = last.notes.map(y => ({ ...y, n: 0, end: y.n })); let v = 0, got = 0, held = 0, steps = [];
+    c.steps.forEach((x, i) => {
+      const key = JSON.stringify(r.read(x, S0).notes.map(y => y.n)); let z = seen.get(key);
+      if (!z) { const { fx, notes } = r.read(x, E.build({ ...b, fx: r.read(x, S0).fx }, r.all).S), y = { ...b, fx }, B = E.build(y, r.all); seen.set(key, z = { y, B, notes, res: E.resonance(B.c.el, B.S, e, ice).exp, d: new Map() }); }
+      const m = c.load[i].m; let d = z.d.get(m.id); if (!d) z.d.set(m.id, d = E.moveDamage(z.y, z.B, m, e));
+      v += d.exp; got += d.gain; held += d.gain * z.res; steps.push(d.exp); z.notes.forEach((q, k) => { if (q.n > top[k].n) { top[k].n = q.n; top[k].from ??= i; } if (q.n > 0) top[k].uses = (top[k].uses || 0) + 1; });
+    });
+    const notes = top.map(({ end, ...y }) => opt.crew && y.f.s !== 'self' ? { ...y, n: end, from: 0 } : end > 0 && !y.n ? { ...y, never: 1 } : y), fx = { ...r.fx }; notes.forEach(({ f, n }) => { if (!f.fixed && n !== (f.off ? 0 : f.def ?? f.m)) fx[f.id] = n; });
+    const x = { ...b, fx }, R = E.calc(x), rn = hand === undefined ? got / e.gauge : hand, rs = hand === undefined ? held / e.gauge : got ? hand * held / got : hand * R.res.exp;
+    return { v: v + rs, rn, rs, steps, b: x, R, fx, notes };
+  }
+  /* 効果 f が、ステータス k を通して技に掛かる重み。共振だけ、ある種類の技だけに効くものがある */
+  const TYPE = { basicDmg: 'basic', chargeDmg: 'charge', skillDmg: 'skill', ultDmg: 'ult', chainDmg: 'chain', execDmg: 'exec', chainMultiplier: 'chain' }, ONLYRES = /^(ampRate|ampMult|resonancePen|resonanceEfficiency)$/, BOTH = /^(atkPct|flatAtk|allDmg|taken|deep|finalDmgPct|el_|deep_|pen_)/;
+  const fits = (o, m, id, el) => o.any ? o.any.some(x => fits(x, m, id, el)) : (!o.k || o.k.includes(m.k)) && (!o.id || o.id.includes(id)) && (!o.ty || o.ty.includes(m.t)) && (!o.el || o.el === el);
+  const heft = (f, k, { m, t, r }, el) => f.only ? t * m.h.filter(h => fits(f.only, m, h[0], m.e || el)).length / (m.h.length || 1) : ONLYRES.test(k) ? r : TYPE[k] ? m.t === TYPE[k] ? t : 0 : t + (BOTH.test(k) ? r : 0);
+  /* 探すとき用：順番どおりに出したときの、効果 f の平均の数 { ステータス: 数 }。c は付ける装備に合わせた facts、less は味方が持っている分 */
+  function means(f, c, less = 0) {
+    const l = c.steps.map(x => Math.max(0, judge(f, { ...x, S: c.S, suit: c.suit, has: c.has }).n - less)), at = Object.keys(f.v).length ? Object.keys(f.v) : ['atkPct'];
+    return Object.fromEntries(at.map(k => { const w = c.load.map(y => heft(f, k, y, c.el)), s = w.reduce((a, y) => a + y, 0); return [k, s > 0 ? l.reduce((a, n, i) => a + n * w[i], 0) / s : 0]; }));
+  }
 
   /* ---- 支援・回復役 ---- 装備を、攻撃役のダメージの合計で選ぶ（2026-12-30の利用者の指示）。4人の合計で選ぶと、支援役にも火力用の装備が付くため、使わない（docs/SPEC.md）
      opt.team は、味方の枠の順の [{ b 計算機の設定, k コンボ }]（空の枠は null）。本人の設定 b と同じ形。
@@ -95,7 +142,7 @@
   const charged = (id, k) => { const v = X.ue[id][1].split(' '); return E.CM.get(id).mv.reduce((a, m, i) => a + v[i] * (k[m.id] || 0), 0); };
   function needUlt(id, k, team, laps) { const me = charged(id, k), sub = team.reduce((a, p) => a + (p ? charged(p.b.char, p.k) / 2 : 0), 0); return me > 0 ? Math.max(0, (X.ue[id][0] / laps - sub) / me) : 0; }
   function crew(b, combo, opt) {
-    const slot = b.allies.map((a, i) => a.char && opt.team[i] ? i : -1).filter(i => i >= 0), P = [{ b, k: combo }, ...slot.map(i => opt.team[i])], sets = setsOf(b, slot), aim = P.map((p, j) => j).filter(j => hits(opt, P[j].b.char)), mine = aim[0] === 0, el = P.map(p => E.CM.get(p.b.char).el), foe = { foe: opt.foe, fx: opt.fx };
+    const slot = b.allies.map((a, i) => a.char && opt.team[i] ? i : -1).filter(i => i >= 0), P = [{ b, k: combo }, ...slot.map(i => opt.team[i])], sets = setsOf(b, slot), aim = P.map((p, j) => j).filter(j => hits(opt, P[j].b.char)), mine = aim[0] === 0, el = P.map(p => E.CM.get(p.b.char).el), foe = { foe: opt.foe, fx: opt.fx, seq: opt.seq, crew: 1 };
     const own = P.map((p, j) => Object.fromEntries(j ? Object.entries(p.b.fx || {}).filter(([k]) => /^self_/.test(k)) : Object.entries(sets[0]).map(([k, n]) => ['self_' + k, n]))); let facts0 = null;
     /* 本人が g（装備）を付けたときの、4人の設定。味方どうしの効果でチャージ効率が変わるので、数え方は2回通す */
     function seat(g) {
@@ -111,7 +158,7 @@
     const hurt = bs => aim.map(j => ({ id: P[j].b.char, ...score(bs[j], P[j].k, foe, facts0[j]) })), needs = P.map((p, j) => [2, 1].map(n => needUlt(p.b.char, p.k, P.filter((_, i) => i !== j), n))), sum = l => l.reduce((a, x) => a + x.v, 0); if (opt.lite) return { v: g => sum(hurt(seat(g).bs)) }; /* lite＝攻撃役の合計だけが要るとき */
     /* 探すとき用の速い計算。攻撃役の設定を1度だけ作り、支援役の装備が足すステータスだけを替えて、engine.js で計算する。同じ足し方なら、値を使い回す */
     const base = seat(bareOf(b)), at = aim.filter(j => j).map(j => {
-      const s = settle(base.bs[j], P[j].k, foe, facts0[j]), x = { ...base.bs[j], fx: s.fx }, all = E.effects(x), e = E.enemyOf(x), mv = E.CM.get(x.char).mv.filter(m => P[j].k[m.id] > 0), have = new Map(); s.notes.forEach(y => y.f.key && have.set(y.f.key, y.n)); base.give.forEach((g, i) => i && i !== j && g.l.forEach(y => y.f.key && reach(y.f, el[i], el[j]) && have.set(y.f.key, Math.max(have.get(y.f.key) || 0, y.n))));
+      const s = settle(base.bs[j], P[j].k, foe, facts0[j]), x = { ...base.bs[j], fx: { ...s.fx } }, all = E.effects(x), e = E.enemyOf(x), mv = E.CM.get(x.char).mv.filter(m => P[j].k[m.id] > 0), have = new Map(); if (facts0[j].steps) s.notes.forEach(({ f, n, wait }) => { if ((f.s === 'self' || wait) && !f.fixed && n > 0) { const a = Object.values(means(f, { ...facts0[j], S: base.give[j].S })); x.fx[f.id] = a.reduce((p, q) => p + q, 0) / a.length; } }); /* 順番を決めてある人の、本人だけの効果は平均の数にする */ s.notes.forEach(y => y.f.key && have.set(y.f.key, y.n)); base.give.forEach((g, i) => i && i !== j && g.l.forEach(y => y.f.key && reach(y.f, el[i], el[j]) && have.set(y.f.key, Math.max(have.get(y.f.key) || 0, y.n))));
       return { el: el[j], have, hit: v => { const man = { ...x.man }; for (const k in v) man[k] = (+man[k] || 0) + (E.FLAT.has(k) ? v[k] : v[k] * 100); const y = { ...x, man }, B = E.build(y, all); return total({ e, moves: mv.map(m => ({ m, ...E.moveDamage(y, B, m, e) })), res: E.resonance(B.c.el, B.S, e, x.char === '1008' && x.passive ? 2 : 0) }, P[j].k); } };
     });
     const zero = at.reduce((a, x) => a + x.hit({}), mine ? score(base.bs[0], combo, foe, facts0[0]).v : 0) || 1, kinds = [], known = new Map(), mem = new Map(), near = new Map();
@@ -225,7 +272,6 @@
     return { value, B, bare, e };
   }
   const NEAR = .93; /* 粗い見積もりが1位のこの割合以上なら、細かく直す */
-  const fits = (o, m, id, el) => o.any ? o.any.some(x => fits(x, m, id, el)) : (!o.k || o.k.includes(m.k)) && (!o.id || o.id.includes(id)) && (!o.ty || o.ty.includes(m.t)) && (!o.el || o.el === el);
 
   function* go(b, combo, opt = {}) {
     b = { ...b, cats: b.cats.filter(Boolean) }; const aid = led(b, opt) ? crew(b, combo, opt) : null; if (aid) b = { ...b, fx: aid.base.fx }; const me = E.CM.get(b.char), T = table(), I = k => T.id(k), c0 = facts(b, combo, opt), mate = mateFx(b), loc = [], MIN = opt.ult || 0, find = opt.cat !== 'keep', only = (k, l, id) => opt.lim && opt.lim[k] ? l.filter(x => opt.lim[k].map(String).includes(String(id(x)))) : l;
@@ -238,8 +284,9 @@
       const v = stat.map(([k, x]) => [I(k), x]), q = [];
       for (const f of fs) {
         const j = judge(f, c), a = mate.get(f.key) || 0, n = Math.max(j.late ? f.m : j.n, a) - a, need = f.need || j.need; if (!(n > 0) || f.mis || j.late && !j.n && j.need && c.suit !== '2') continue;
-        if (f.conv) { q.push({ conv: f.conv }); continue; }
-        const l = Object.entries(f.v).map(([k, x]) => { if (!f.only) return [I(k), x * n]; const slot = `${f.id}:${k}`; if (!loc.some(z => z.slot === slot)) loc.push({ slot, stat: k, only: f.only }); return [I(slot), x * n]; });
+        const avg = c.steps && !f.fixed && !f.count && !j.late && j.by !== 1 && n > 0 ? means(f, c, a) : null; /* 順番があるときは、平均の数 */
+        if (f.conv) { q.push({ conv: f.conv, w: avg ? avg.atkPct : 1 }); continue; }
+        const l = Object.entries(f.v).map(([k, y]) => { const x = avg && k !== 'ultChargeEff' ? y * avg[k] / n : y; if (!f.only) return [I(k), x * n]; const slot = `${f.id}:${k}`; if (!loc.some(z => z.slot === slot)) loc.push({ slot, stat: k, only: f.only }); return [I(slot), x * n]; });
         if (need) q.push({ need: [I(need[0]), need[1], need[2]], l }); else v.push(...l);
       }
       return { v, q };
@@ -263,7 +310,7 @@
       if (q.length) {
         for (const x of q) if (x.conv === 'bb2crit') V[iC] += Math.min(.096, Math.max(0, (V[iB] - 180) * .0012)); else if (x.conv === 'bb2amp') V[iM] += Math.min(.192, Math.max(0, (V[iB] - 300) * .0024));
         for (const x of q) if (x.need && (x.need[2] ? V[x.need[0]] > x.need[1] + 1e-9 : V[x.need[0]] >= x.need[1] - 1e-9)) for (const y of x.l) V[y[0]] += y[1];
-        for (const x of q) if (x.conv === 'crit2atk') V[iA] += Math.min(.16, V[iC]);
+        for (const x of q) if (x.conv === 'crit2atk') V[iA] += Math.min(.16, V[iC]) * x.w;
       }
       if (MIN && V[iU] < MIN - 1e-9) return 0; const v = value(V, ba); if (!aid || !x) return v;
       const stat = k => k === 'atk' ? Math.max(0, ba * (1 + V[iA]) + V[iF]) : V[I(k)]; return aid.goal(aid.all([x.s.g(stat), x.r.g(stat), x.m.g(stat), cg(stat)]) + (aid.mine ? v : 0), v, V[iU]);
@@ -316,8 +363,11 @@
     const fine = new Set([...want].sort((x, y) => y.v - x.v).slice(0, 30)); for (const k of ['s', 'r', 'm']) { const seen = new Set(); for (const x of [...want].sort((x, y) => y.v - x.v)) if (!seen.has(x[k].id)) { seen.add(x[k].id); fine.add(x); } }
     w = 0; for (const x of fine) { tune(x, x.e, x.c, 1); if (++w % 4 === 0) yield .85 + w / fine.size * .1; }
     /* 仕上げ：engine.js で計算し直す（端数の扱いも同じになる） */
-    const full = x => x.done ||= (() => { const add = x.e.map(i => [ENCH[i], top(ENCH[i])]); while (add.length < 4) add.push(['', 0]); const o = { ...b, ...x.s.o, rev: { ...x.r.o, add }, mot: x.m.o, cats: find ? cats[x.c].l : b.cats }; return { ...aid ? aid.rate(o) : score(o, combo, opt, c0), suit: x.s.id, rev: x.r.id, mot: x.m.id, quick: x.v }; })();
-    const rank = []; w = 0; for (const x of fine) if (x.v > 0) { rank.push(full(x)); if (++w % 8 === 0) yield .95 + w / fine.size * .04; } rank.sort((x, y) => aid ? y.goal - x.goal : y.v - x.v); yield .99;
+    const full = x => x.done ||= (() => { const add = x.e.map(i => [ENCH[i], top(ENCH[i])]); while (add.length < 4) add.push(['', 0]); const o = { ...b, ...x.s.o, rev: { ...x.r.o, add }, mot: x.m.o, cats: find ? cats[x.c].l : b.cats }; return { ...aid ? aid.rate(o) : score(o, combo, opt, c0), suit: x.s.id, rev: x.r.id, mot: x.m.id, quick: x.v, x }; })();
+    const rank = []; w = 0; for (const x of fine) if (x.v > 0) { rank.push(full(x)); if (++w % 8 === 0) yield .95 + w / fine.size * .04; } const sort = () => rank.sort((x, y) => aid ? y.goal - x.goal : y.v - x.v); sort();
+    /* 順番があるときは、探す間の値が平均なので、上位5つだけ、追記と触媒を1つずつ替えて、正確な値で良くなるかを見る */
+    if (c0.steps && !aid) { const good = x => x.v * (!MIN || x.R.S.ultChargeEff >= MIN - 1e-9); for (const r0 of rank.slice(0, 5)) { let x = r0.x, r = r0; for (let up = true, n = 0; up && n < 4; n++) { up = false; const see = z => { const q = full({ ...x, ...z, done: null }); if (good(q) > r.v * (1 + 1e-9)) { r = q; x = q.x; up = true; } }; for (let i = 0; i < x.e.length; i++) { for (let k = 0; k < EV.length; k++) if (!x.e.includes(k)) see({ e: x.e.map((y, j) => j === i ? k : y) }); yield .99; } for (let d = 0; d < cats.length; d++) { if (d !== x.c) see({ c: d }); if (d % 12 === 11) yield .99; } } if (r !== r0) rank.push(r); } sort(); }
+    yield .99;
     const by = k => { const o = new Map(); for (const x of rank) if (!o.has(x[k])) o.set(x[k], x); return [...o.values()]; };
     if (opt.brief) return { best: rank[0] || null }; const mark = aid ? aid.rate : z => score(z, combo, opt), now = mark(b), max = b.rev.id ? mark({ ...b, rev: { ...b.rev, add: b.rev.add.map(([k, n]) => [k, k ? top(k) : n]) } }) : now;
     return { best: rank[0] || null, suit: by('suit'), rev: by('rev'), mot: by('mot'), now, top: max, calls, size: [S.length, revs.length, mots.length, ENCH.length, cats.length, forms.length, want.size], ench: ENCH, facts: c0, ...aid && { aim: aid.aim, need: aid.need } };
