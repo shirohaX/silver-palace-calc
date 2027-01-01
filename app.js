@@ -105,7 +105,7 @@
   const me = () => (st.b[st.cur] ||= fresh(st.cur));
   const full = o => ({ ...me(), enemy: st.enemy, allies: st.allies, ...o });
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* 保存不可 */ } };
-  const opened = new Set(['b', 'fx', 'z']);
+  const opened = new Set(['b', 'z']);
 
   /* ---- 部品 ---- */
   /* 画面の差分更新。操作中の選択欄を作り直さないので、スマホで選択画面が開き直さない */
@@ -253,6 +253,11 @@
     const n = [...document.querySelectorAll('[data-tool=undo]')].find(x => x.offsetParent); if (n) n.scrollIntoView({ block: 'center', behavior: 'instant' }); /* 上の欄が短くなっても、「元に戻す」が見えるようにする */
   }
 
+  /* 数字を入れる欄の見出し。入力中は欄を作り直さないので、render() が見出しだけを毎回そろえる */
+  const SUM = {
+    e: () => `Lv.${st.enemy.lv}・防御${st.enemy.def}${st.enemy.stun ? '・ブレイク中' : ''}`,
+    x: () => Object.values(me().man).some(Boolean) ? '入力あり' : 'なし',
+  };
   function renderInputs(R) {
     const b = me(), c = R.c, m = E.MM.get(b.mot.id), r = E.RM.get(String(b.rev.id)), suit = E.suitOf(b);
     const g0 = b.gear[0], same = b.gear.every(g => g.suit === g0.suit && g.lv === g0.lv && g.ra === g0.ra && g.ref === g0.ref);
@@ -282,8 +287,8 @@
         return `<div class="slot"><h3>味方 ${i + 1}</h3><button class="mate${ac ? '' : ' none'}" data-pk="${i}" aria-haspopup="dialog">${ac ? face(ac.id) : '<i>＋</i>'}<span><b>${ac ? esc(E.shortName(ac)) : 'キャラクターを選ぶ'}</b>${ac ? `<small>${E.EL[ac.el]}・${ac.role}</small>` : ''}</span>${ac ? '<u>変更</u>' : ''}</button>${ac ? mateForm(a, i, sel) : ''}</div>`;
       }).join('') + catWarn() + '<p class="note">キャラクターを選ぶと、おすすめ装備が入ります。味方からは、チーム全体・敵に効く効果だけを取り込みます。触媒も、その効果を持つものだけを載せています。同じ触媒は、1つの編成に1つだけです。ほかの人が付けているものを選ぶと、その人から外れます。同じ装備セットと啓示の全体効果は重複しません。装着者側の条件（チャージ効率など）は満たしている前提です。</p>') +
       sec('fx', '発動中の効果', `${on} / ${cnt.length} 件`, `<div class="row"><button class="btn" data-allfx="1">すべて発動</button><button class="btn" data-allfx="0">すべて解除</button></div>${lack.length ? `<p class="note"><b>効果が未登録のため、計算に含まれていません：${esc([...new Set(lack)].join('、'))}</b></p>` : ''}<div>${own.map(fxRow).join('') || '<p class="note">条件付きの効果はありません。</p>'}</div>${al.length ? `<h3 style="font-size:17px">味方から</h3><div>${al.map(fxRow).join('')}</div>` : ''}<p class="note">初期状態は全効果が最大の「理想条件」です。実戦に合わせて外してください。</p>`) +
-      sec('e', '敵', `Lv.${st.enemy.lv}・防御${st.enemy.def}${st.enemy.stun ? '・ブレイク中' : ''}`, `${enemyForm({ sel, inp, chk }, [c.el])}<p class="note">攻撃力+30%は、仮想実験の長期課題で、戦闘開始から60秒間だけ効きます。ほかの敵や60秒を過ぎたあとは、オフにしてください。ブレインストーミングの効果は期間ごとに変わるため、入れていません。オフにして、ゲーム内の説明にある値を「手動補正」か敵の耐性に入れてください。</p><p class="note">共振ゲージの大きさは、コンボの共振の回数に使います。プリセットを替えても変わらないので、別に選んでください。</p><p class="note">ブレイク中の+20%は情報源で食い違います。詳しくは「出典と注意」へ。</p>`) +
-      sec('x', '手動補正', Object.values(b.man).filter(Boolean).length ? '入力あり' : 'なし', `<div class="g">${['atkPct', 'flatAtk', 'critRate', 'critDmg', 'ampRate', 'ampMult', 'allDmg', 'el_' + c.el, 'deep', 'taken', 'defIgnore', 'pen_' + c.el, 'finalDmgPct', 'stunDmgBonus', 'resonanceEfficiency'].map(k => inp(E.statName(k) + (k === 'flatAtk' ? '（実数）' : '（%）'), 'man.' + k, b.man[k])).join('')}</div>`) +
+      sec('e', '敵', SUM.e(), `${enemyForm({ sel, inp, chk }, [c.el])}<p class="note">攻撃力+30%は、仮想実験の長期課題で、戦闘開始から60秒間だけ効きます。ほかの敵や60秒を過ぎたあとは、オフにしてください。ブレインストーミングの効果は期間ごとに変わるため、入れていません。オフにして、ゲーム内の説明にある値を「手動補正」か敵の耐性に入れてください。</p><p class="note">共振ゲージの大きさは、コンボの共振の回数に使います。プリセットを替えても変わらないので、別に選んでください。</p><p class="note">ブレイク中の+20%は情報源で食い違います。詳しくは「出典と注意」へ。</p>`) +
+      sec('x', '手動補正', SUM.x(), `<div class="g">${['atkPct', 'flatAtk', 'critRate', 'critDmg', 'ampRate', 'ampMult', 'allDmg', 'el_' + c.el, 'deep', 'taken', 'defIgnore', 'pen_' + c.el, 'finalDmgPct', 'stunDmgBonus', 'resonanceEfficiency'].map(k => inp(E.statName(k) + (k === 'flatAtk' ? '（実数）' : '（%）'), 'man.' + k, b.man[k])).join('')}</div>`) +
       sec('z', 'リセット', '設定を最初の状態に戻す', `<div class="rst">${Object.keys(RESET).map(k => `<button class="btn" data-tool="${k}">${RESET[k].b}</button>`).join('')}</div>${undone()}<p class="note">押すと確認の画面が出ます。「すべての設定」には、「最適装備」の条件と装備の固定も入ります。</p>`));
   }
 
@@ -318,6 +323,7 @@
     if (st.sel !== '@res' && !(st.sel === '@combo' && Object.values(st.combo).some(Boolean)) && !R.moves.some(x => x.m.id === st.sel)) st.sel = defSel(R);
     document.documentElement.style.setProperty('--el', COL[R.c.el]);
     if (panel) { renderPick(); renderInputs(R); }
+    else for (const k in SUM) { const s = $('inp').querySelector(`[data-k="${k}"] > summary > span`); if (s) s.textContent = SUM[k](); }
     const cs = inCombo(R), total = comboSum(R, 'exp'), rn = times(R, '@res'), rc = rn > 0, hand = byHand(); /* rn＝共振の回数、rc＝コンボに共振が入っているか、hand＝回数が手入力か */
     if (!cs.length) sheet = false;
     const g = charge(R), au = g / R.e.gauge, fills = Math.floor(au + 1e-9), pct = Math.max(0, Math.floor((au - fills) * 100 + 1e-9)), bar = `<span class="gb"><i style="width:${pct}%"></i></span>`; /* au＝自動の回数、fills＝満タンになった回数、pct＝次のゲージの溜まり具合 */
