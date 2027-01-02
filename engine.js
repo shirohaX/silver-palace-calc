@@ -120,8 +120,11 @@
   const { char: CHAR, fix: FIX, mot: MOT, suit: SUIT, rev: REV, cat: CAT } = root.SPX, got = (t, id, ...a) => t[id] ? t[id](...a) : [];
   const db = root.SP, byId = a => new Map(a.map(x => [String(x.id ?? x.a), x]));
   const CM = byId(db.chars), MM = byId(db.mot), SM = byId(db.suits), RM = byId(db.rev), KM = new Map(CAT.map(c => [c[0], c]));
+  /* 同じ入力なら、前に作った答えを使い回す（装備を探すときは、同じ効果の一覧を何万回も作る）。返した物は書き替えないこと */
+  const memo = f => { const m = new Map(); return (k, ...a) => { let v = m.get(k); if (v === undefined) { if (m.size >= 5000) m.clear(); m.set(k, v = f(...a)); } return v; }; };
   const conv = (x, i, id) => ({ id, x, s: x.s, c: cond(x), v: x.v[Math.min(i, x.v.length - 1)], m: x.m || 1, d: x.d, fixed: x.ev === 'always' || x.ev === 'beforeHit' && !x.tb || x.ev === 'battle' && x.s === 'team', only: x.ev === 'beforeHit' && (x.sk || x.id || x.ty) ? { k: x.sk, id: x.id, ty: x.ty } : undefined });
-  function charFx(cid, C, passive, src) {
+  const charMemo = memo(charList), charFx = (cid, C, passive, src) => charMemo(`${src}/${cid}/${C}/${passive ? 1 : 0}`, cid, C, passive, src);
+  function charList(cid, C, passive, src) {
     const c = CM.get(cid), out = [], n = shortName(c);
     for (const f of got(CHAR, cid, C)) if (f.kit || passive) out.push({ ...f, id: `${src}${f.id}`, from: `${n}・${f.c0 ? '心象深度' + 'ⅠⅡⅢⅣⅤⅥ'[f.c0 - 1] : f.kit ? 'スキル効果' : 'パッシブ'}` });
     c.cs.slice(0, C).forEach((list, i) => list.forEach((x, j) => {
@@ -132,7 +135,9 @@
   }
   const shortName = c => c.n.replace(/（.*/, '');
   /* el＝装着者の属性。効果が別の属性のダメージを条件にしていれば mis（必要な属性）を付け、計算に入れない */
-  function gearFx(o, src, who, el) {
+  const gearMemo = memo(gearList), gearFx = (o, src, who, el) => gearMemo(`${src}/${who}/${el}/${o.mot}/${o.ref}/${o.suit}/${o.rev}`, o, src, who, el);
+  const catMemo = memo((k, pre, who) => KM.has(k) ? KM.get(k)[2].map(f => ({ ...f, id: `${pre}cat_${k}_${f.id}`, key: `cat${k}${f.id}`, from: `${who}触媒「${KM.get(k)[1]}」` })) : []), catFx = (k, pre, who) => catMemo(`${pre}/${who}/${k}`, k, pre, who);
+  function gearList(o, src, who, el) {
     const out = [], m = MM.get(o.mot), chk = f => f.el && f.el !== el ? { ...f, mis: f.el } : f;
     if (m) {
       const i = Math.min(o.ref, m.p.length) - 1;
@@ -148,17 +153,18 @@
   /* 1人が持つ効果のすべて。味方だけに掛かるものも含む。x は自動変換の元（発動条件）。 */
   function ownFx(b) {
     const me = CM.get(b.char), own = [...charFx(b.char, b.con, b.passive, 'self_'), ...gearFx({ mot: b.mot.id, ref: b.mot.ref, suit: suitOf(b), rev: b.rev.id }, 'my_', '', me.el)];
-    b.cats.forEach(k => KM.has(k) && KM.get(k)[2].forEach(f => own.push({ ...f, id: `cat_${k}_${f.id}`, key: `cat${k}${f.id}`, from: `触媒「${KM.get(k)[1]}」` })));
+    b.cats.forEach(k => own.push(...catFx(k, '', '')));
     return own;
   }
-  function effects(b) {
+  const fxMemo = memo(fxList), effects = b => fxMemo([b.char, b.con, b.passive ? 1 : 0, b.mot.id, b.mot.ref, suitOf(b), b.rev.id, b.cats, ...b.allies.map(a => a.char ? [a.char, a.con, a.suit, a.mot, a.ref, a.rev, a.cats] : '')].join('/'), b);
+  function fxList(b) {
     const me = CM.get(b.char), list = [];
     ownFx(b).forEach(f => { if (f.s !== 'allies' && f.s !== 'same' && !(f.s === 'grav' && me.el !== 'grav') && !(f.s === 'rad' && me.el !== 'rad')) list.push(f); });
     b.allies.forEach((a, i) => {
       if (!a.char) return;
       const c = CM.get(a.char), who = shortName(c) + 'の';
       const all = [...charFx(a.char, a.con, true, `al${i}_`), ...gearFx(a, `al${i}_`, who, c.el)];
-      (a.cats || []).forEach(k => KM.has(k) && KM.get(k)[2].forEach(f => all.push({ ...f, id: `al${i}_cat_${k}_${f.id}`, key: `cat${k}${f.id}`, from: `${who}触媒「${KM.get(k)[1]}」` })));
+      (a.cats || []).forEach(k => all.push(...catFx(k, `al${i}_`, who)));
       all.forEach(f => {
         if (f.s === 'self' || (f.s === 'same' || f.s === 'sameall') && c.el !== me.el || (f.s === 'grav' || f.s === 'rad') && f.s !== me.el) return;
         list.push({ ...f, need: undefined, ally: 1 });
@@ -241,10 +247,11 @@
     if (o.any) return o.any.some(x => hitOk(x, mv, id, el));
     return (!o.k || o.k.includes(mv.k)) && (!o.id || o.id.includes(id)) && (!o.ty || o.ty.includes(mv.t)) && (!o.el || o.el === el);
   };
+  /* 1回で溜まる、自分の属性の共振ゲージ。致命攻撃は、防御損耗と同じ倍率（共振累積速度）が掛かる。直接攻撃の扱い（フェイス）は除く */
+  const gainOf = (b, B, mv, e) => mv.r === undefined || (mv.e || B.c.el) !== B.c.el ? 0 : db.arr[mv.r][skillLv(b, mv.t) - 1] * gaugeRate(B.S.resonanceEfficiency) * (mv.t === 'exec' && !mv.h[0][4] ? e.defLoss : 1);
   function moveDamage(b, B, mv, enemy) {
     const ex = mv.t === 'exec', en = ex ? { ...enemy, stunned: true } : enemy, lv = skillLv(b, mv.t), el = mv.e || B.c.el, out = { non: 0, crit: 0, exp: 0, scale: 0, hits: 0, lv, rows: [] };
-    /* gain＝1回で溜まる、自分の属性の共振ゲージ。致命攻撃は、防御損耗と同じ倍率（共振累積速度）が掛かる。直接攻撃の扱い（フェイス）は除く */
-    out.gain = mv.r === undefined || el !== B.c.el ? 0 : db.arr[mv.r][lv - 1] * gaugeRate(B.S.resonanceEfficiency) * (ex && !mv.h[0][4] ? en.defLoss : 1);
+    out.gain = gainOf(b, B, mv, enemy);
     for (const [id, a, n, fl, plain] of mv.h) { /* plain＝固定値はあるが直接攻撃の扱い（フェイスの致命攻撃）。固定値にレベルの係数が掛からず、防御損耗も乗らない */
       let s = B.S; const loc = B.local.filter(([f]) => hitOk(f.only, mv, id, el));
       if (loc.length) { s = { ...s }; loc.forEach(([, k, v]) => Object.entries(v).forEach(([x, y]) => { s[x] = (s[x] || 0) + y * k; })); }
@@ -262,11 +269,13 @@
     const sum = f => rs.reduce((a, r) => a + f(r) * r.n, 0);
     return { one, big, p, s: big.s, scale: sum(r => r.sc), eff: sum(r => r.parts.eff), flat: sum(r => r.flat), k: 1 + p.p * (p.cf * (p.m2 ? p.mc / p.m2 : 1) - 1), exp: one ? big.exp : x.exp };
   }
-  function calc(b) {
-    const B = build(b), e = enemyOf(b);
-    const cs = b.char === '1503' ? b.con >= 6 : 1;
-    const moves = B.c.mv.filter(m => m.id !== 'lightning' || cs).map(m => ({ m, ...moveDamage(b, B, m, e) }));
+  const movesOf = (b, B) => B.c.mv.filter(m => m.id !== 'lightning' || b.char !== '1503' || b.con >= 6);
+  /* B＝build(b) が済んでいれば渡す */
+  function calc(b, B = build(b)) {
+    const e = enemyOf(b), moves = movesOf(b, B).map(m => ({ m, ...moveDamage(b, B, m, e) }));
     return { ...B, e, moves, res: resonance(B.c.el, B.S, e, b.char === '1008' && b.passive ? 2 : 0) };
   }
-  root.SPE = { EL, TY, TG, LN, LV, STAT, FLAT, statName, statText, num, t4, hit, defRatio, ampOutcomes, resonance, gaugeRate, RES, RESNOTE, effects, ownFx, stackOf, build, calc, enemyOf, moveDamage, breakdown, skillLv, suitOf, gearStat, levelKeys, CM, MM, SM, RM, CAT, KM, shortName, RESV, SUIT, REV };
+  /* ダメージは要らず、ステータスと、溜まる量だけが要るとき */
+  function gains(b) { const B = build(b), e = enemyOf(b); return { S: B.S, e, moves: movesOf(b, B).map(m => ({ m, gain: gainOf(b, B, m, e) })) }; }
+  root.SPE = { EL, TY, TG, LN, LV, STAT, FLAT, statName, statText, num, t4, hit, defRatio, ampOutcomes, resonance, gaugeRate, RES, RESNOTE, effects, ownFx, stackOf, build, calc, gains, enemyOf, moveDamage, breakdown, skillLv, suitOf, gearStat, levelKeys, CM, MM, SM, RM, CAT, KM, shortName, RESV, SUIT, REV };
 })(typeof window === 'undefined' ? globalThis : window);

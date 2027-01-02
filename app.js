@@ -235,7 +235,7 @@
   const RESET = {
     one: { b: 'このキャラをおすすめ構成に戻す', q: () => `${esc(E.shortName(E.CM.get(st.cur)))}の設定を<wbr>リセットしますか？`, p: () => '<p>レベル、スキルレベル、心象深度、装備、触媒、発動中の効果、手動補正が、おすすめ構成に戻ります。</p><p>味方、敵、技の回数は変わりません。</p>', t: 'リセットしました。', f() { delete st.b[st.cur]; st.sel = ''; } },
     gear: { b: '全キャラの装備をおすすめに戻す', q: () => '全キャラの装備を<wbr>リセットしますか？', p: () => '<p>装備、啓示、追記、モーティヴと、味方の装備が、おすすめに戻ります（研究段階と共感も）。</p><p>レベル、スキルレベル、心象深度、触媒、敵の設定は変わりません。</p>', t: 'おすすめに戻しました。', f: regear },
-    all: { b: 'すべての設定をリセット', q: () => 'すべての設定を<wbr>リセットしますか？', p: () => `<p>「最適装備」と計算機の次の設定が、最初の状態に戻ります。</p><ul><li>全キャラのレベル、心象深度、装備、効果のオン・オフ</li><li>味方の装備、使う技の回数、装備を調べる人数（1人）</li><li>くわしい条件、敵、効果の数え方、装備の固定、記録した値</li></ul><p>選んでいるキャラ（${[st.cur, ...st.allies.map(a => a.char).filter(Boolean)].map(id => esc(E.shortName(E.CM.get(id)))).join('、')}）は、そのままです。</p>`, t: 'リセットしました。', f() { st = { ...blank(), cur: st.cur, allies: st.allies.map(a => a.char ? ally(a.char) : {}) }; left = prev = null; window.SPFIND.renew(); } },
+    all: { b: 'すべての設定をリセット', q: () => 'すべての設定を<wbr>リセットしますか？', p: () => `<p>「最適装備」と計算機の次の設定が、最初の状態に戻ります。</p><ul><li>全キャラのレベル、心象深度、装備、効果のオン・オフ</li><li>味方の装備、使う技の回数、装備を調べる人数（1人）</li><li>くわしい条件、敵、効果の数え方、装備の固定、記録した値</li><li>「ダメージが伸びる味方を探す」の条件と、外したキャラ</li></ul><p>選んでいるキャラ（${[st.cur, ...st.allies.map(a => a.char).filter(Boolean)].map(id => esc(E.shortName(E.CM.get(id)))).join('、')}）は、そのままです。</p>`, t: 'リセットしました。', f() { st = { ...blank(), cur: st.cur, allies: st.allies.map(a => a.char ? ally(a.char) : {}) }; left = prev = null; window.SPFIND.renew(); } },
   };
   const mark = () => JSON.stringify([st.cur, st.b, st.enemy, st.allies, st.combo, st.pin, window.SPFIND.memo()]), undone = () => undo && undo.to === mark() ? `<div class="row und" role="status"><b>${undo.t}</b><button class="btn" data-tool="undo">元に戻す</button></div>` : '';
   let rsd = null;
@@ -543,8 +543,8 @@
   /* 最適装備の探索（find.js）の口。setup＝いまの設定とコンボの写し、equip＝計算するキャラの装備一式（gear・rev・mot・cats・fx）を替える。どちらも写しを渡すので、互いに書き換わらない */
   const copy = x => JSON.parse(JSON.stringify(x));
   const setup = () => copy({ b: full(), combo: st.combo });
-  /* 味方の枠の3人を、計算機の設定の形（full() と同じ）にする。装備と心象深度は味方の枠の物、レベル・スキル・追記などは、そのキャラを計算機で開いたときの物。空の枠は null */
-  const squad = () => copy(st.allies.map(a => {
+  /* 味方の枠の3人（l。なければいまの3人）を、計算機の設定の形（full() と同じ）にする。装備と心象深度は味方の枠の物、レベル・スキル・追記などは、そのキャラを計算機で開いたときの物。空の枠は null */
+  const squad = (l = st.allies) => copy(l.map(a => {
     if (!a.char) return null; const b = st.b[a.char] || fresh(a.char), keep = (E.suitOf(b) || '') === (a.suit || '');
     return { ...b, con: a.con, mot: { ...b.mot, id: a.mot || '', ref: a.ref || 1 }, gear: keep ? b.gear : b.gear.map(g => ({ ...g, suit: a.suit || '' })), rev: { ...b.rev, id: a.rev || '', add: a.rev ? b.rev.add : [] }, cats: (a.cats || []).filter(Boolean) };
   }));
@@ -560,6 +560,8 @@
   function combine(k) { st.combo = copy(k); show(Object.values(st.combo).some(Boolean) ? '@combo' : ''); render(0); }
   /* 味方3人の設定を入れ替える。計算するキャラが付けている触媒は、同じ物を2人に付けられないので外す */
   function rearm(l) { st.allies = copy(l).map(a => a.char ? { ...a, cats: a.cats.map(k => me().cats.includes(k) ? '' : k) } : a); render(1); }
+  /* 心象深度をまとめて替える。l は { キャラ: 深度 } */
+  function deepen(l) { for (const id in l) (st.b[id] ||= fresh(id)).con = l[id]; st.allies.forEach(a => { if (a.char in l) a.con = l[a.char]; }); render(1); }
   function edit(p, v, el) { set(p, String(v), el || { dataset: {} }); render(1); }
   const PAGES = ['gear', 'calc', 'data', 'help', 'rules', 'sources']; /* 先頭が、最初に開くページ */
   function route() {
@@ -578,6 +580,6 @@
   if (hot && hot.ready) hot.ready(start); else start(hot && hot.data);
   /* 装備の研究段階の短い表示。4部位でそろっていなければ出さない */
   const study = b => { const l = new Set(b.gear.map(g => +g.ref || 0)); return l.size === 1 ? `研究${[...l][0]}` : ''; };
-  window.SPA = { route, day, rec, locked, study, fmt, COL, put, face, art, medal, setup, squad, outfit, equip, take, combine, edit, ally, rearm, openPick, mateAll, mall, tool, undone, settled: () => { if (undo && undo.to !== mark()) render(1); }, mateForm, enemyForm, enemyText, catWarn, slots: SLOT, catHolder, vText, target, trial, rank, mix, enchLabel, enchIds: ENCHD, it, get last() { return last; }, get sel() { return st.sel; }, inCombo, comboSum, comboSize, byHand, tm };
+  window.SPA = { route, day, rec, locked, study, fmt, COL, put, face, art, medal, setup, squad, outfit, equip, take, combine, edit, ally, rearm, crew, deepen, openPick, mateAll, mall, tool, undone, settled: () => { if (undo && undo.to !== mark()) render(1); }, mateForm, enemyForm, enemyText, catWarn, slots: SLOT, catHolder, vText, target, trial, rank, mix, enchLabel, enchIds: ENCHD, it, get last() { return last; }, get sel() { return st.sel; }, inCombo, comboSum, comboSize, byHand, tm };
   route();
 })();

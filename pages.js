@@ -20,7 +20,7 @@
     if (page === P.page) return false;
     const top = page === 'gear'; /* 先頭のページには、最適装備（#gear）と計算機（#calc）が入っている */
     if (top || chat) try { sessionStorage.setItem(KEY, JSON.stringify({ k, chat })); } catch (e) { /* 保存不可なら、ページだけ開く */ }
-    location.href = (P.base || './') + (top ? k === 'gear' ? '' : '#calc' : page + '/' + (k === page ? '' : '#' + k)); return true;
+    location.href = (P.base || './') + (top ? /^(gear|mates)$/.test(k) ? '' : '#calc' : page + '/' + (k === page ? '' : '#' + k)); return true;
   };
   function resume() {
     let g; try { g = JSON.parse(sessionStorage.getItem(KEY)); sessionStorage.removeItem(KEY); } catch (e) { /* なし */ }

@@ -30,7 +30,7 @@
   const real = m => !TAG.add.has(m.id) && !TAG.sub.has(m.id), KIND = { shield: m => TAG.shield.has(m.id) }, hitsOf = m => m.h.reduce((a, h) => a + h[2], 0); /* real＝発動の回数に数える技 */
   const head = (m, n) => { const o = []; for (const h of m.h) { if (n <= 0) break; o.push([h[0], h[1], Math.min(h[2], n)]); n -= h[2]; } return o; }; /* 技の、始めの n ヒット */
   function facts(b, combo, opt = {}) {
-    const list = E.CM.get(b.char).mv, mates = b.allies.map(a => a.char).filter(Boolean), kit = new Set([...b.cats, ...b.allies.flatMap(a => a.cats || [])]), base = E.calc(b), hand = combo['@res'], seq = seqOf(b, combo, opt), by = new Map(list.map(m => [m.id, m])), all = charge(base, combo);
+    const list = E.CM.get(b.char).mv, mates = b.allies.map(a => a.char).filter(Boolean), kit = new Set([...b.cats, ...b.allies.flatMap(a => a.cats || [])]), seq = seqOf(b, combo, opt), base = seq ? E.calc(b) : E.gains(b), hand = combo['@res'], by = new Map(list.map(m => [m.id, m])), all = charge(base, combo);
     const same = { mate: k => mates.filter(id => MATE[k].includes(id)).length, force: opt.fx || {}, el: E.CM.get(b.char).el, S: base.S, suit: E.suitOf(b), has: k => kit.has(k) ? 1 : 0 };
     const gain = new Map(base.moves.map(y => [y.m.id, y.gain])), fill = m => m.r === undefined || (m.e || same.el) !== same.el ? 0 : SP.arr[m.r][b.sk[E.LV[m.t]] - 1] * (m.t === 'exec' && !m.h[0][4] ? base.e.defLoss : 1); /* fill＝溜まる量の比。装備で上がるレベルと共振効率を入れない（入れると、どの装備から探し始めるかで、夜明方の割合が変わる） */
     const cure = m => { const t = TICK[m.id]; return t && b.con >= t[1] ? t[0] : 0; }; /* その技で回復する回数。心象深度が足りなければ0（フェイスは深度1から） */
@@ -94,9 +94,10 @@
       return { fx, notes };
     } };
   }
+  const alike = (a, b) => { let n = 0; for (const k in a) { if (a[k] !== b[k]) return false; n++; } for (const k in b) n--; return !n; };
   /* その設定の装備の効果を、コンボで発動できる数にそろえた「発動中の効果」。順番があるときは、全部出し終えたときの数 */
   function settle(b, combo, opt, c0) {
-    const c = c0 || facts(b, combo, opt), r = reader(b); let S = E.build({ ...b, fx: r.fx }, r.all).S; S = E.build({ ...b, fx: r.read(c, S).fx }, r.all).S; return r.read(c, S); /* 最終ステータスで決まる数があるので、2回通す */
+    const c = c0 || facts(b, combo, opt), r = reader(b), fx1 = r.read(c, E.build({ ...b, fx: r.fx }, r.all).S).fx, B = E.build({ ...b, fx: fx1 }, r.all), z = r.read(c, B.S); return alike(fx1, z.fx) ? { ...z, B } : z; /* 最終ステータスで決まる数があるので、2回通す。B＝答えの数での E.build（同じ数のまま変わらなければ） */
   }
   /* 候補の効果の一覧（「数える・数えない」を選ぶ欄に出す）。属性違いと、味方だけに掛かる効果と、いつも有効な効果は除く */
   function list(b, combo, opt) {
@@ -104,7 +105,7 @@
     const see = (o, pre, x = {}) => E.effects({ ...bare, ...o }).filter(f => f.id.startsWith(pre) && !f.ally && !f.mis && !f.fixed && !f.count && f.s !== 'allies').map(f => ({ f, key: keyOf(f), ...judge(f, { ...c, ...x }) })).map(j => c.steps && j.wait && !opt.team ? { ...j, n: 0 } : j);
     return [['suit', SP.suits.map(s => [s.n, see({ gear: b.gear.map(() => ({ suit: s.id, lv: 70, ra: 5, ref: 0 })) }, 'my_s', { suit: s.id })])], ['rev', SP.rev.map(r => [r.n, see({ rev: { id: r.a, add: [] } }, 'my_r', { suit: '2' })])], ['mot', SP.mot.filter(m => m.cl === cl).map(m => [m.n, see({ mot: { id: m.id, ref: 1 } }, 'my_m')])], ['cat', E.CAT.map(x => [x[1], see({ cats: [x[0]] }, 'cat_', { has: k => k === x[0] || c.has(k) ? 1 : 0 })])]].map(([k, l]) => [k, l.filter(x => x[1].length)]);
   }
-  const score = (b, combo, opt, c = facts(b, combo, opt)) => { if (c.steps) return ordered(b, combo, opt, c); const s = settle(b, combo, opt, c), x = { ...b, fx: s.fx }, R = E.calc(x); return { v: total(R, combo), b: x, R, fx: s.fx, notes: s.notes }; };
+  const score = (b, combo, opt, c = facts(b, combo, opt)) => { if (c.steps) return ordered(b, combo, opt, c); const s = settle(b, combo, opt, c), x = { ...b, fx: s.fx }, R = E.calc(x, s.B); return { v: total(R, combo), b: x, R, fx: s.fx, notes: s.notes }; };
   /* 順番どおりに1回だけ出したときの合計。v のほかに、rn 共振の回数、rs 共振の合計、steps 技ごとのダメージを返す。
      効果の数は、ヒットごとに、その直前までに溜まった数で掛ける。技の始めと最後のヒットで数が同じなら、技をまとめて計算する（数は、技の途中で増えるだけか、夜明方のように1から0へ変わるだけなので、途中だけ違うことはない）。
      notes の n は技に掛かった数の最大、from は、初めて掛かる技が何番目か（0から）、half は、その技の途中から、uses は、掛かった技の回数、hits は、掛かったヒットの数、stop は、途中で切れたか。どの技にも掛からなければ n は0で、never が付く。味方のダメージで選ぶとき（opt.crew）の、味方にも掛かる効果は、出し終えたときの数のまま */
@@ -155,7 +156,7 @@
   }
   /* 装着者 x の装備が、ほかの人に配る効果の数。x の技と、x の最終ステータスで決める */
   function given(x, k, opt, c0) {
-    const S = E.build({ ...x, fx: settle(x, k, opt, c0).fx }).S, kit = new Set([...x.cats, ...x.allies.flatMap(a => a.cats || [])]), c = { ...c0, S, suit: E.suitOf(x), has: y => kit.has(y) ? 1 : 0 }, rad = e => [x.char, ...x.allies.map(a => a.char)].filter(i => i && E.CM.get(i).el === e).length;
+    const s = settle(x, k, opt, c0), S = (s.B || E.build({ ...x, fx: s.fx })).S, kit = new Set([...x.cats, ...x.allies.flatMap(a => a.cats || [])]), c = { ...c0, S, suit: E.suitOf(x), has: y => kit.has(y) ? 1 : 0 }, rad = e => [x.char, ...x.allies.map(a => a.char)].filter(i => i && E.CM.get(i).el === e).length;
     const l = E.ownFx(x).filter(f => isGear(f) && f.s !== 'self').map(f => { const j = f.mis ? { n: 0, w: '' } : f.count ? { n: rad(f.count), w: '' } : judge(f, c), q = [f.need, j.need].filter(Boolean), ok = q.every(([s, v, over]) => over ? S[s] > v + 1e-9 : S[s] >= v - 1e-9); return { f, ...j, m: j.n, n: ok ? j.n : 0, short: !ok }; });
     return { S, l };
   }
@@ -208,6 +209,7 @@
      1人ずつ、ほかの人の装備を固定して選び直し、全員が替わらなくなるまで続ける。支援、回復、攻撃役の順に選ぶ（火力役から選ぶと、支援役の効果と重なる装備で止まりやすい）。
      止まったら、触媒・セット・啓示を人の間で入れ替えてから選び直し、良くなればまた続ける。無作為の20編成で、24通りの順番の全部から始めた中の最高と比べると、17編成は差が0.1%未満、最大で1.55%低い（2026-12-30）
      { v 攻撃役の合計, gear [本人, 味方の枠1〜3] の設定（空の枠は null）, slots { 味方の枠: 味方の枠に入れる形 }, none チャージ効率の下限に届かなかった人の番号 }
+     opt.swift なら、その入れ替えをしない（順位の当たりを付けるとき。時間は約1/3。合計は、ふつう1〜2%、まれに6%低い）。opt.from は、その続きから始めるときの4人の設定（前の結果の g）。
      opt.lims は、全員の分の固定 [本人, 味方の枠1〜3]。なければ、固定（lim）とチャージ効率の下限（ult）は本人だけに使う */
   function* pair(b, combo, opt) {
     const P = [{ b, k: combo }, ...opt.team], sets = [setsOf(b, [])[0], ...[0, 1, 2].map(i => setsOf(b, [i])[1])], who = [0, 1, 2, 3].filter(i => !i || P[i] && (opt.all || !hits(opt, P[i].b.char))), { lim, lims, ult, all, ...rest } = opt, limit = j => lims ? lims[j] : j ? undefined : lim, wear = x => JSON.stringify([formOf(x), x.gear, x.rev.add]);
@@ -230,7 +232,7 @@
       }
       return { v: value(g), g };
     }
-    const now = P.map(p => p && p.b); let top = yield* solve(P.map((p, i) => p && (who.includes(i) ? { ...bareOf(p.b), mot: opt.mot === 'keep' ? p.b.mot : bareOf(p.b).mot, cats: opt.cat === 'keep' ? p.b.cats.filter(Boolean) : [] } : p.b)));
+    const now = P.map(p => p && p.b); let top = opt.from ? { v: value(opt.from), g: opt.from } : yield* solve(P.map((p, i) => p && (who.includes(i) ? { ...bareOf(p.b), mot: opt.mot === 'keep' ? p.b.mot : bareOf(p.b).mot, cats: opt.cat === 'keep' ? p.b.cats.filter(Boolean) : [] } : p.b)));
     /* 止まったところから抜け出すための、入れ替えの案。2人の間でセット・啓示・触媒を入れ替える案と、使っている触媒を分け直す案 */
     function* moves(g, first) {
       const free = k => opt[k] !== 'keep', held = (i, k) => (limit(i) || {})[k];
@@ -241,14 +243,49 @@
       const all = order.flatMap(i => g[i].cats); if (!first || !free('cat') || all.length !== 6) return;
       for (const i of order) for (const j of order) if (i !== j) for (let a = 1; a < 6; a++) for (let c = a + 1; c < 6; c++) { const mine = [all[0], all[a], all[c]], rest = all.filter(k => !mine.includes(k)); yield g.map((z, k) => z && order.includes(k) ? { ...z, cats: k === i ? mine : k === j ? rest : [] } : z); } /* 触媒は、3つずつ2人に付けるとパワーの上限になる。1つ目の触媒が付く人を i とすれば、同じ分け方は2度出ない */
     }
-    for (let up = true, n = 0; up && n < 5; n++) {
+    for (let up = !opt.swift, n = 0; up && n < 5; n++) {
       up = false; const l = []; let t = 0; for (const g of moves(top.g, !n)) { const v = value(g); if (v > top.v * .97 && !near1(v, top.v) && !l.some(x => near1(x.v, v))) l.push({ v, g }); if (++t % 8 === 0) yield far(); }
       for (const x of l.sort((p, q) => q.v - p.v).slice(0, n ? 1 : 2)) { const r = yield* solve(x.g, 1); if (r.v > top.v * (1 + 1e-6)) { top = yield* solve(r.g); up = true; break; } }
     }
     if (value(now) > top.v * (1 + 1e-9) && !who.some(j => limit(j)) && !ult) { const r = yield* solve(now); if (r.v > top.v) top = r; } /* いまの装備の方が高ければ、そこからも探す */
     const gear = top.g.map((x, j) => { if (!x) return null; const [y, k, q] = view(top.g, j), r = crew(y, k, q).rate(y); return { ...x, al: r.al, fx: Object.fromEntries(Object.entries(r.fx).filter(([k]) => GEAR.test(k))) }; }); /* fx＝自分の装備の効果のうち、数えた数が初期値と違う物、al＝味方の効果の分（rate） */
-    return { v: top.v, gear, slots: Object.fromEntries(who.filter(i => i).map(i => [i - 1, formOf(top.g[i])])), none: [...none].sort() };
+    return { v: top.v, g: top.g, gear, slots: Object.fromEntries(who.filter(i => i).map(i => [i - 1, formOf(top.g[i])])), none: [...none].sort() };
   }
+  /* ---- 編成を並べる（「ダメージが伸びる味方を探す」。2027-01-01の試作） ---- */
+  /* 1編成の装備を探す仕事 { b, k, opt, how, from }。how は swift（入れ替えを省く）、deep（from の装備から、入れ替えまで入れて調べ直す）、both（swift のあとに deep） */
+  function* work({ b, k, opt, how, from }) { let y = null; if (how !== 'deep') y = yield* pair(b, k, { ...opt, all: 1, swift: 1 }); return how === 'swift' ? y : yield* pair(b, k, { ...opt, all: 1, from: y ? y.g : from }); }
+  /* 仕事を順番に片付ける係。仕事には rank（小さいほど先）を付けて渡し、終わると done と結果 y が付く。part は進み。
+     solo は、このスレッドで1件ずつ計算する。step() を呼んだ分だけ進む。別のスレッドに分ける係は find.js の desk で、同じ形をしている（step() は false を返す） */
+  const solo = () => { const l = []; let j = null; return { add(x) { l.push(x); return x; }, step() { if (!j) { l.sort((p, q) => p.rank - q.rank); j = l.shift(); } if (!j) return false; const r = (j.it ||= work(j)).next(); if (r.done) { j.y = r.value; j.done = true; j = null; } else j.part = r.value; return true; } }; };
+  /* 別のスレッドの側の受け口。post は、親へ送る関数。0.2秒ごとに進みを送る（止まっていないことの合図にもなる） */
+  const serve = post => { post({ up: 1 }); return j => { const it = work(j); let r, at = performance.now(); while (!(r = it.next()).done) if (performance.now() - at > 200) { at = performance.now(); post({ part: r.value }); } post({ y: r.value }); }; };
+  /* 編成を、ダメージを出す人（opt.aim）のダメージの大きい順に並べる。l は編成 [{ ids, kin }]、make(x) は、その編成の { b, k, opt }（pair に渡す物）、goal() は調べる編成の数。kin は、ほぼ同じとみなして l から省いた編成 [{ ids }]（同じ枠の人だけを替えた物）。desk は、装備探しを片付ける係（solo の形）。
+     全部の編成の装備を探すと長いので、いまの装備で全部を並べて（scan）、上の編成から装備を探す（swift）。1位が替わるたびに、見つけた装備（book）を付けて並べ直す。goal() まで調べたら、全部を、入れ替えまで入れて調べ直す（deep。swift だけだと、最大6%低い）。先に、上位5つに入りうる編成を調べる。
+     次に、1位の TWIN 倍までの編成は kin も1から調べ、いちばん高い人に替える（kin どうしの差は、調べた63通りで最大3.5%。それより下の編成は、替えても1位に届かない。替える前の人の装備から探し始めると、最大7%低く出たので、1から探す）。
+     計算は WIDE 件まで先に出しておき、調べ直しも空いた係に先回りで頼む（ahead）。結果は、いつも決まった順番に受け取るので、係の数や速さで答えは変わらない。
+     途中の状態 { rows 装備を探し終えた編成（大きい順。x 編成、v 合計、y pair の結果、fine 調べ直したか、kin 替えた場合 [{ x, v, y, set }]）, all 編成の数, todo 調べ直す残り, part 調べている編成の進み（件数の小数）, rest goal() まで終わったか, hold 別のスレッドの答えを待っているか } を返し続ける。goal() が増えれば続きから調べる。確かめ方は tests/best.js のa部 */
+  const TWIN = .96, ROUGH = 1.065, WIDE = 4; /* ROUGH＝調べ直すと上がりうる割合 */
+  function* board(l, make, goal, desk = solo()) {
+    const book = new Map(), rows = [], line = []; let pool = l.map(x => ({ x, g: 0, v: 0 })), old = true; /* line＝装備を探しに出した編成（順位の順） */
+    const near = top => rows.filter((r, i) => !r.fine && (!top || i < 5 || r.v * ROUGH >= rows[4].v)), twin = () => rows.filter(r => !r.kin && r.x.kin && r.x.kin.length && r.v >= rows[0].v * TWIN), set = r => r.set ||= make(r.x), sort = () => rows.sort((p, q) => q.v - p.v);
+    const now = (rest, hold) => ({ rows, all: l.length, todo: near().length + twin().length, part: line.reduce((a, r) => a + (r.on.done ? 1 : r.on.part || 0), 0), rest, hold });
+    /* 見つけた装備を付けた形。触媒は、先の人が使っていない物だけ */
+    const dress = ({ b, k, opt }) => { const used = new Set(), on = z => { const g = book.get(z.char); if (!g) return z; const cats = g.cats.filter(c => c && !used.has(c)); cats.forEach(c => used.add(c)); return { ...z, gear: g.gear, rev: g.rev, mot: g.mot, cats }; }, me = on(b), team = opt.team.map(p => p && { ...p, b: on(p.b) }); return [{ ...me, allies: b.allies.map((a, i) => team[i] ? formOf(team[i].b) : a) }, k, { ...opt, team }]; };
+    /* 頼む（頼んであれば、急ぐ方に直すだけ）・待つ・受け取る */
+    const ask = (r, how, rank) => { if (r.on) r.on.rank = Math.min(r.on.rank, rank); else r.on = desk.add({ ...set(r), how, from: how === 'deep' ? r.y.g : null, rank }); return r; }, wait = function* (r) { while (!r.on.done) { const own = desk.step(); yield now(false, !own); } }, take = r => { r.y = r.on.y; r.v = r.y.v || 1e-9; r.on = null; };
+    const ahead = () => { near(1).forEach(r => ask(r, 'deep', 1)); twin().forEach(r => { if (r.fine) r.more ||= r.x.kin.map(x => ask({ x }, 'both', 2)); }); near().forEach(r => ask(r, 'deep', 3)); };
+    for (;;) {
+      if (old) { old = false; for (const r of pool) { r.g = rate(...dress(set(r))).v; yield now(); } pool.sort((p, q) => q.g - p.g).splice(150); }
+      while (line.length < WIDE && rows.length + line.length < goal() && pool.length) line.push(ask(pool.shift(), 'swift', 0));
+      ahead();
+      if (line.length) { const r = line[0], top = rows.length ? rows[0].v : 0; yield* wait(r); line.shift(); take(r); rows.push(r); sort(); r.y.gear.forEach(g => { if (g && (r.v > top || !book.has(g.char))) book.set(g.char, g); }); old = r.v > top; yield now(); continue; }
+      const w = near(1).length ? null : twin()[0], r = w ? null : near()[0]; if (r) { yield* wait(r); take(r); r.fine = true; sort(); yield now(); continue; }
+      if (w) { const kin = w.more || w.x.kin.map(x => ask({ x }, 'both', 2)); for (const q of kin) { yield* wait(q); take(q); } const [a, ...rest] = [{ x: w.x, v: w.v, y: w.y, set: w.set }, ...kin].sort((p, q) => q.v - p.v); Object.assign(w, a, { kin: rest, more: null }); sort(); yield now(); continue; }
+      yield now(true);
+    }
+  }
+  /* 味方の枠 i の人の力（装備を除く）が、ダメージを出す人を強くしないか。強くしない人どうしは、だれを入れてもほぼ同じになる */
+  const still = ({ b, k, opt }, i) => { const q = opt.team[i], v = p => rate({ ...b, allies: b.allies.map((a, j) => j !== i ? a : p ? formOf(p.b) : {}) }, k, { ...opt, team: opt.team.map((z, j) => j === i ? p : z) }).v; return Math.abs(v({ ...q, b: bareOf(q.b) }) / v(null) - 1) < 1e-3; };
   const near1 = (a, b) => Math.abs(a / b - 1) < 1e-9;
   const led = (b, opt) => !!opt.team && [{ b }, ...opt.team].some(p => p && hits(opt, p.b.char)), rate = (b, combo, opt) => led(b, opt) ? crew(b, combo, opt).rate(b) : score(b, combo, opt);
 
@@ -274,17 +311,18 @@
       }
       if (m.r !== undefined && mel === el) gains.push({ lv: E.LV[m.t], L: I(LVK[E.LV[m.t]]), a: SP.arr[m.r].map(v => v * k * (ex && !m.h[0][4] ? e.defLoss : 1)) });
     }
-    const gs = [...G.values()], A = Object.fromEntries(['atkPct', 'flatAtk', 'critRate', 'critDmg', 'ampRate', 'ampMult', 'allDmg', 'taken', 'deep', 'defIgnore', 'finalDmgPct', 'stunDmgBonus', 'resonancePen', 'resonanceEfficiency', 'critEl', 'scaleBonus', 'chainMultiplier', 'allSkillLevels'].map(k => [k, I(k)]));
+    const gs = [...G.values()]; gs.forEach(g => { g.at = [...new Set([...g.add.map(x => x[0]), ...g.mods.map(x => x[1])])]; }); const A = Object.fromEntries(['atkPct', 'flatAtk', 'critRate', 'critDmg', 'ampRate', 'ampMult', 'allDmg', 'taken', 'deep', 'defIgnore', 'finalDmgPct', 'stunDmgBonus', 'resonancePen', 'resonanceEfficiency', 'critEl', 'scaleBonus', 'chainMultiplier', 'allSkillLevels'].map(k => [k, I(k)]));
     const dv = B.S.level * 10 + 200, st0 = 1 + (e.stunTaken || 0), hand = combo['@res'], re = I('el_' + el), rd = I('deep_' + el), rp = I('pen_' + el), rs = E.resonance(el, { ...B.S, atk: 0 }, e, b.char === '1008' && b.passive ? 2 : 0).scale, sk = b.sk;
     const lvl = (v, x) => { const l = +sk[x.lv] + v[x.L] + v[A.allSkillLevels]; return l > 20 ? 20 : l < 1 ? 1 : l; };
-    const w = []; /* 技だけに効く効果を足すときの写し */
+    const keep = []; /* 技だけに効く効果を足す前の値 */
     function value(v, ba) {
       const atk = Math.max(0, ba * (1 + v[A.atkPct]) + v[A.flatAtk]); let out = 0;
       for (const g of gs) {
-        let s = v; if (g.add.length || g.mods.length) { s = w; for (let i = 0; i < v.length; i++) s[i] = v[i]; for (const [i, y] of g.add) s[i] += y; for (const [i, j] of g.mods) s[j] += v[i]; }
-        const l = lvl(v, g), dir = dv / (dv + e.def * (1 - P0(s[A.defIgnore]))), base = (g.dead ? 0 : atk * dir * g.sc[l] * (1 + Math.max(s[A.scaleBonus] + (g.ch ? s[A.chainMultiplier] : 0), -1))) + g.fl[l];
+        const s = v, l = lvl(v, g), own = g.at.length; if (own) { for (let i = 0; i < own; i++) keep[i] = v[g.at[i]]; for (const [i, y] of g.add) s[i] += y; for (const [i, j] of g.mods) s[j] += v[i]; }
+        const dir = dv / (dv + e.def * (1 - P0(s[A.defIgnore]))), base = (g.dead ? 0 : atk * dir * g.sc[l] * (1 + Math.max(s[A.scaleBonus] + (g.ch ? s[A.chainMultiplier] : 0), -1))) + g.fl[l];
         const bn = s[A.allDmg] + s[g.t] + s[g.e] + s[A.taken], m2 = Math.max(0, 1 + bn), mc = Math.max(0, 1 + bn + s[A.critEl]), x = base * Math.max(0, 1 + s[A.deep] + s[g.d]) * (1 + Math.max(s[g.p] - g.er, -1));
         const p = P0(s[A.critRate]); out += x * (m2 * (1 - p) + mc * (1 + Math.max(0, s[A.critDmg])) * p + (g.stun ? 0 : m2 * co * s[A.stunDmgBonus])) * (g.stun ? st0 * g.loss : 1) * Math.max(0, 1 + s[A.finalDmgPct]);
+        for (let i = 0; i < own; i++) s[g.at[i]] = keep[i]; /* 元に戻す */
       }
       let n = hand; if (n === undefined) { n = 0; for (const g of gains) n += g.a[lvl(v, g) - 1]; n *= 1.015 ** (v[A.resonanceEfficiency] / .015) / e.gauge; }
       if (n > 0) out += n * atk * rs * Math.max(0, 1 + v[A.allDmg] + v[re] + v[A.taken]) * Math.max(0, 1 + v[A.deep] + v[rd]) * (1 + Math.max(v[rp] - (e.res[el] ?? 0), -1)) * Math.max(0, 1 + (v[A.resonancePen] - e.abn) / 2) * (cur ? st0 : 1) * Math.max(0, 1 + v[A.finalDmgPct]) * (1 + P0(v[A.ampRate]) * Math.max(0, v[A.ampMult])); /* 共振会心の倍率の平均は、1＋倍率（engine.js の ampOutcomes を平均した値） */
@@ -336,7 +374,7 @@
       if (MIN && V[iU] < MIN - 1e-9) return 0; const v = value(V, ba); if (!aid || !x) return v;
       const stat = k => k === 'atk' ? Math.max(0, ba * (1 + V[iA]) + V[iF]) : V[I(k)]; return aid.goal(aid.all([x.s.g(stat), x.r.g(stat), x.m.g(stat), cg(stat)]) + (aid.mine ? v : 0), v, V[iU]);
     }
-    const sum = (...l) => { const a = Float64Array.from(base); for (const p of l) for (const [i, x] of p.v) a[i] += x; return a; };
+    const sum = (...l) => { const a = base.slice(); for (const p of l) for (const [i, x] of p.v) a[i] += x; return a; };
     /* 追記と触媒は、合計に効くものだけに絞ってから、組み合わせを作る */
     const mid = [[iC, .3], [I('ampRate'), .3], [I('critDmg'), .3], [iM, .3]], v0 = run(base, [], mots[0].ba, mid, []) || 1, needs = new Set([...suits, ...revs.flatMap(r => r.p)].flatMap(p => p.q.flatMap(x => x.need ? [x.need[0]] : x.conv === 'crit2atk' ? [iC] : x.conv ? [iB] : [])));
     const moves = l => { const keep = V.slice(); V.set(base); for (const x of mid) V[x[0]] += x[1]; for (const x of l) V[x[0]] += x[1]; const r = value(V, mots[0].ba); V.set(base); for (const x of mid) V[x[0]] += x[1]; const z = value(V, mots[0].ba); V.set(keep); return Math.abs(r / z - 1) > 1e-7; };
@@ -349,7 +387,7 @@
     const mixed = slot.reduce((a, l) => a.flatMap(x => l.map(y => [...x, y])), [[]]).map(l => { const ids = l.map(x => x[1]), k = l.map(x => x[0]); if (ids.every(x => x === ids[0])) { const o = SP.suits.find(s => s.id !== ids[0] && s.sub[0] === k[0]); if (!o) return null; ids[0] = o.id; } return { id: '', o: wearSuit('', ids), g: gives({}), ...part([], [0, 1, 2, 3].flatMap(i => E.gearStat({ ...g0[i], suit: ids[i] }, i))) }; }).filter(Boolean);
     const S = [...suits, ...opt.lim && opt.lim.suit && !opt.lim.suit.includes('') ? [] : mixed], size = S.length * revs.length * mots.length;
     /* 1組のセット・啓示・モーティヴ。追記 e（ENCH の番号の並び）と触媒 c（cats の番号）を選ぶ */
-    const tri = (s, r, m) => { const rp = r.p[s.id === '2' ? 1 : 0]; return { s, r, m, B0: sum(m, s, rp), q: [...m.q, ...s.q, ...rp.q], v: -1, e: null, c: 0 }; };
+    let half = {}; const tri = (s, r, m) => { const rp = r.p[s.id === '2' ? 1 : 0]; if (half.s !== s || half.m !== m) half = { s, m, v: sum(m, s) }; const B0 = half.v.slice(); for (const x of rp.v) B0[x[0]] += x[1]; return { s, r, m, B0, q: [...m.q, ...s.q, ...rp.q], v: -1, e: null, c: 0 }; };
     const at = (x, e, c) => run(x.B0, x.q, x.m.ba, e.map(i => EV[i]), cats[c].v, x, cats[c].g);
     /* 良くなる替え方がなくなるまで直す：追記を1つずつ、触媒は全部の組み合わせ。deep は、追記を2つ同時に替えることも試す（会心率と会心ダメージのように、組で効くものがあるため） */
     function tune(x, e, c, deep) {
@@ -393,5 +431,5 @@
     if (opt.brief) return { best: rank[0] || null }; const mark = aid ? aid.rate : z => score(z, combo, opt), now = mark(b), max = b.rev.id ? mark({ ...b, rev: { ...b.rev, add: b.rev.add.map(([k, n]) => [k, k ? top(k) : n]) } }) : now;
     return { best: rank[0] || null, suit: by('suit'), rev: by('rev'), mot: by('mot'), now, top: max, calls, size: [S.length, revs.length, mots.length, ENCH.length, cats.length, forms.length, want.size], ench: ENCH, facts: c0, ...aid && { aim: aid.aim, need: aid.need } };
   }
-  root.SPBEST = { go, pair, WORN, rate, isAtk, needUlt, list, keyOf, facts, judge, ruleOf, settle, score, total, reso, MATE, isGear };
+  root.SPBEST = { go, pair, board, solo, serve, still, WORN, rate, isAtk, needUlt, list, keyOf, facts, judge, ruleOf, settle, score, total, reso, MATE, isGear };
 })(typeof window === 'undefined' ? globalThis : window);
